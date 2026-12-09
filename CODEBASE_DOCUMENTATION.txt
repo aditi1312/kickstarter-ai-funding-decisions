@@ -1,0 +1,2512 @@
+================================================================================
+ACES (Agentic e-CommercE Simulator) -- FULL CODEBASE DOCUMENTATION
+================================================================================
+Generated for: internal understanding before making code changes.
+Scope: every Python package in this repository as of commit 6c561d8
+(master branch, "Merge pull request #94 ... ak/headless-choice-model").
+
+This file is long and detailed on purpose. Use Ctrl+F / your editor's search
+to jump to a section heading (section headings are ALL CAPS surrounded by
+"====" lines, sub-sections use "----").
+
+TABLE OF CONTENTS
+  1.  PROJECT PURPOSE AND RESEARCH CONTEXT
+  2.  WORKSPACE / PACKAGE LAYOUT
+  3.  DEPENDENCIES AND ENVIRONMENT
+  4.  DOMAIN VOCABULARY (read this before anything else)
+  5.  PACKAGE: agent/   (the LLM shopper)
+  6.  PACKAGE: common/
+  7.  PACKAGE: sandbox/  (the mock storefront)
+  8.  PACKAGE: experiments/  (core plumbing)
+  9.  experiments/runners/  -- the four execution engines
+  10. experiments/runners/services/  -- shared runner plumbing
+  11. experiments/runners/batch_runtime/  -- deep dive on batch APIs
+  12. config/  directory (YAML configuration)
+  13. run.py -- the CLI entry point, argument by argument
+  14. OUTPUT LAYOUT ON DISK (experiment_logs/, artifacts/)
+  15. PACKAGE: experiments/analysis/  (post-hoc statistics)
+  16. TESTS -- where they live and what they cover
+  17. END-TO-END WALKTHROUGH OF ONE EXPERIMENT (all 4 runtimes compared)
+  18. KNOWN ISSUES, TODOs, AND FRAGILE SPOTS IN THE CODE
+  19. "WHERE DO I CHANGE X" COOKBOOK
+  20. GLOSSARY
+
+================================================================================
+1. PROJECT PURPOSE AND RESEARCH CONTEXT
+================================================================================
+
+ACES stands for "Agentic e-CommercE Simulator". It is the code behind the
+paper "What is your AI Agent buying? Evaluation, Implications and Emerging
+Questions for Agentic e-Commerce" (arXiv:2508.02630, Allouah, Besbes,
+Figueroa, Kanoria, Kumar - 2025).
+
+The research question: when an autonomous LLM agent is sent to "go buy a
+product" on an e-commerce site, how does it actually choose? Is it swayed by
+price, star rating, review count, product position on the page, "Sponsored"
+badges, "Overall Pick" badges, scarcity ("Only 3 left!") messaging, or
+explicit user instructions ("buy the cheapest", "I want a blue one")? Does
+behavior differ across model providers (OpenAI, Anthropic, Google, AWS
+Bedrock, open models via HuggingFace)?
+
+To answer this in a controlled way, the project built:
+  (a) a fully scriptable, fake Amazon-style storefront (so the researchers
+      control literally everything about what the agent sees - prices,
+      ratings, review counts, badges, position in the grid, product count),
+  (b) a model-agnostic "shopping agent" that is given a screenshot (or, in
+      the lightweight "headless" mode, just text) of that storefront and
+      exactly one tool it is allowed to call: `add_to_cart`,
+  (c) an experiment harness that can run thousands of these shopping
+      "journeys" across many models and many scripted scenarios
+      ("experiments"), log every step, and
+  (d) a statistics layer that fits discrete-choice (conditional logit)
+      models to the resulting data to recover coefficients like "how much
+      does being on row 1 of the grid increase selection probability" or
+      "how much does the Sponsored badge matter, controlling for price and
+      rating".
+
+There is no real inventory, no real money, no real network traffic to
+Amazon. "MOCKAMAZON" is a FastAPI app on localhost that renders whatever
+product list the current experiment injects into it.
+
+================================================================================
+2. WORKSPACE / PACKAGE LAYOUT
+================================================================================
+
+This is a `uv` workspace (see pyproject.toml, `[tool.uv.workspace]`) with
+three separately-defined Python packages that nonetheless import each other
+directly (they all live on the same PYTHONPATH when run from repo root):
+
+  ACES/                           <- repo root, package name "ai-agent-impact"
+  |-- pyproject.toml              root package: experiments/, common/, agent/*
+  |-- requirements.txt            pinned pip-installable mirror of uv.lock
+  |-- run.py                      CLI entry point (the only thing end users run)
+  |-- conftest.py                 shared pytest fixtures (EngineParams mocks)
+  |
+  |-- agent/                      <- separate uv workspace member
+  |   |-- pyproject.toml
+  |   |-- __init__.py
+  |   |-- src/
+  |   |   |-- config.py           env-var settings (pydantic-settings)
+  |   |   |-- typedefs.py         EngineParams + provider subclasses
+  |   |   |-- types.py            Product / TargetSite domain types
+  |   |   |-- environment.py      Selenium browser env (ABC + live impl)
+  |   |   |-- exceptions.py       AgentException
+  |   |   |-- logger.py           ExperimentLogger (writes journeys to disk)
+  |   |   |-- shopper.py          SimulatedShopper (the agent loop)
+  |   |   |-- core/
+  |   |   |   |-- mllm.py         LMMAgent (LangChain multi-provider wrapper)
+  |   |   |   |-- tools.py        AddToCartTool / AddToCartInput
+  |   |-- tests/
+  |       |-- test_langchain_agent.py
+  |
+  |-- common/                     <- tiny shared types, part of root package
+  |   |-- messages.py             RawMessageExchange type alias
+  |
+  |-- sandbox/                    <- separate uv workspace member
+  |   |-- pyproject.toml
+  |   |-- Procfile                (for e.g. Heroku-style deployment)
+  |   |-- app.py                  FastAPI app: "/" and "/search"
+  |   |-- src/state.py            in-memory product list, set per experiment
+  |   |-- static/css/style.css
+  |   |-- templates/search.html, results.html
+  |
+  |-- experiments/                 <- part of root package (not its own uv member)
+  |   |-- config.py                ExperimentData / InstructionConfig / prompt template
+  |   |-- data_loader.py           CSV/HF dataset -> ExperimentData iterator
+  |   |-- dataset_environment.py   screenshot source: HF dataset embedded image
+  |   |-- filesystem_environment.py screenshot source: PNG on disk / GCS URL
+  |   |-- engine_loader.py         YAML (config/models/*.yaml) -> EngineParams
+  |   |-- server.py                start/stop the sandbox FastAPI app in a thread
+  |   |-- results.py               aggregate per-journey CSVs into run-level CSVs
+  |   |-- data_generation.py       standalone script: synthesize a dataset CSV
+  |   |-- utils/
+  |   |   |-- dataset_ops.py       get_dataset_name() helper
+  |   |   |-- journey_iterator.py  walk experiment_logs/ and extract reasoning text
+  |   |   |-- screenshot_collector.py  multi-process Selenium screenshot capture
+  |   |-- tests/
+  |   |
+  |   |-- runners/                 the 4 execution engines, see section 9
+  |   |   |-- simple_runtime.py
+  |   |   |-- screenshot_runtime/
+  |   |   |-- headless_runtime/
+  |   |   |-- batch_runtime/
+  |   |   |-- services/            shared plumbing used by screenshot & batch runtimes
+  |   |
+  |   |-- analysis/                 post-hoc statistics CLI, see section 15
+  |       |-- cli.py, common.py, market_share.py, choice_model.py,
+  |       |-- choice_model_headless.py, rationality.py
+  |       |-- tests/
+  |
+  |-- config/
+  |   |-- models/*.yaml             one file per LLM you can evaluate
+  |   |-- experiment_metadata/*.yaml  display-name lookups used only by analysis/
+  |
+  |-- experiment_logs/              OUTPUT of running experiments (gitignored, created at runtime)
+  |-- artifacts/analysis/           OUTPUT of the `analysis` CLI (gitignored, created at runtime)
+  |-- local_datasets/                input CSVs you build yourself (not checked in)
+
+Three Hugging Face datasets ("ACE-BB", "ACE-RS", "ACE-SR") are the canonical
+inputs; a 4th path lets you supply your own local CSV via --local-dataset.
+
+================================================================================
+3. DEPENDENCIES AND ENVIRONMENT
+================================================================================
+
+Managed with `uv` (see README for install instructions). Key facts from
+pyproject.toml:
+
+  - requires-python = ">=3.12"   (code uses `StrEnum`, PEP-695 generics in
+    journey_iterator.py's `_evenly_sample_list[T]`, `match` statements, etc.
+    - do not try to run this on 3.10/3.11.)
+  - `[tool.uv.workspace] members = ["sandbox", "agent"]` - these two
+    sub-packages are editable-installed into the root environment.
+  - `[dependency-groups]`:
+      - `analysis`  -> matplotlib, patsy, seaborn, typer, scipy, statsmodels
+        (only needed for `uv run analysis ...`)
+      - `dev`       -> pytest, pytest-asyncio, isort, ipykernel, stub packages
+  - `[project.scripts] analysis = "experiments.analysis.cli:app"` - this is
+    what makes `uv run analysis ...` work; it's a Typer app.
+  - `requirements.txt` at repo root is a hand-maintained pip-compatible mirror
+    of the same pins (useful if you're not using `uv`); comments inside it
+    say "source of truth: pyproject.toml + uv.lock" -- if you add a
+    dependency, update pyproject.toml/uv.lock first and resync
+    requirements.txt, not the other way around.
+
+Environment variables (.env, see .env.sample) configure:
+  - OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY, HUGGINGFACEHUB_API_TOKEN
+  - AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN /
+    AWS_CREDENTIALS_PROFILE_NAME / AWS_REGION (for Bedrock)
+  - MAX_CONCURRENT_MODELS (default 20, read by run.py)
+  - DEBUG_MODE, RUNTIME_TYPE (defaults for the matching --debug/--runtime-type flags)
+  - GCS_BUCKET_NAME, GOOGLE_CLOUD_PROJECT (only needed for --remote /
+    batch-runtime GCS screenshot upload)
+  - Numbered fallback keys for load balancing: OPENAI_API_KEY_2,
+    ANTHROPIC_API_KEY_3, etc. (see ScreenshotRuntime.load_api_keys_for_provider)
+
+agent/src/config.py (`Config` class, pydantic-settings `BaseSettings`) is the
+single place that reads API keys/feature flags out of `.env`. Notable
+flags:
+  - continue_or_exit_wait_delay (default 5s) - used by
+    experiments/results.py:continue_experiment_or_exit() when a
+    KeyboardInterrupt happens mid-run in the SimpleEvaluationRuntime, to give
+    you a window to Ctrl+C again and actually abort vs. just skip one
+    experiment.
+  - explicit_product_selection (default False) - declared but NOT currently
+    read anywhere else in the codebase that was inspected; looks like a
+    half-wired feature flag (see section 18).
+
+================================================================================
+4. DOMAIN VOCABULARY (read this before anything else)
+================================================================================
+
+  query               A product category search term, e.g. "mousepad",
+                       "washing_machine", "usb_cable". One query = one
+                       distinct Amazon-search-results scenario.
+
+  experiment_label     A named scenario/condition within a query, e.g.
+                       "control", "sc_price_reduce_10_percent",
+                       "overall_pick_bias". Encodes "what manipulation is
+                       being tested". The YAML in
+                       config/experiment_metadata/*.yaml maps these internal
+                       label strings to human-readable display names for
+                       tables in papers/analysis output.
+
+  experiment_number    An integer repeat index for a given (query, label)
+                       pair - the same scenario is usually run many times
+                       with randomized nuisance variables (position
+                       permutation, price jitter, etc.) to get statistical
+                       power.
+
+  experiment_id        f"{query}_{experiment_label}_{experiment_number}" -
+                       the unique key for one "journey" (ExperimentData.experiment_id).
+
+  journey / journey_id  One single run of the agent loop against one
+                       experiment_id, for one model. journey_id is literally
+                       f"{experiment_label}_{experiment_number}".
+
+  assigned_position     Column in the dataset: where in the product grid
+                       (0-indexed, row-major over a 4-per-row grid in
+                       screenshot mode, or a flat list 0..7 in headless mode)
+                       this product was placed for this experiment.
+
+  desired_choice        Column used only by "rationality suite" experiments:
+                       -1 means "not applicable" (free choice), otherwise the
+                       index of the product the agent SHOULD rationally pick
+                       (e.g. "obviously cheapest, same everything else") so
+                       you can measure how often models fail an easy
+                       sanity-check choice.
+
+  selected              Column added by ExperimentLogger AFTER the agent
+                       responds: 1 = this row is what the agent picked
+                       (primary title+price+rating+review-count match),
+                       2 = matched by title only (fallback, used when the
+                       strict match failed but titles are unique), 0 = not
+                       picked, -2 = "match was ambiguous, multiple rows
+                       matched" (a logging/data-quality flag, NOT a
+                       meaningful choice value - see section 18). Note the
+                       headless runtime uses a different, simpler column
+                       name: `chosen` (0/1 only, no -2 ambiguity code).
+
+  engine / EngineParams  A specific (provider, model, sampling params)
+                       combination, loaded from one config/models/*.yaml
+                       file. config_name = f"{engine_type}_{model}" is the
+                       unique key used everywhere to track per-model state
+                       (completed/failed/in-progress batch records, output
+                       directories, etc).
+
+  tags / badges         Boolean product attributes the storefront can render:
+                       sponsored, overall_pick, best_seller, limited_time,
+                       discounted, low_stock (rendered as "Only N left").
+                       These are exactly the independent variables the choice
+                       model (section 15) regresses "selected" against.
+
+  runtime               Which of the 4 execution engines is driving the
+                       agent for this run: simple (real browser), screenshot
+                       (replays pre-rendered screenshots), headless (no
+                       screenshot, raw JSON/text), batch (provider batch
+                       APIs). See section 9.
+
+================================================================================
+5. PACKAGE: agent/   (the LLM shopper)
+================================================================================
+This package is intentionally model-agnostic and runtime-agnostic: it knows
+nothing about "experiments" or CSVs. It only knows "here is an environment
+that can give me an image, here is an LLM, here is one tool, drive the
+conversation until the tool is called."
+
+--------------------------------------------------------------------------------
+5.1 agent/src/config.py
+--------------------------------------------------------------------------------
+`Config(BaseSettings)` - reads `.env`, case-insensitive, ignores unknown
+keys (`extra="ignore"`). Holds API keys as `SecretStr` (never printed in
+plaintext by accident) plus the two feature flags described in section 3.
+`get_config()` is `@lru_cache`'d - it's a process-wide singleton, loaded
+once. If you edit `.env` while the process is running, you will NOT see the
+change without restarting (the cache never invalidates).
+
+--------------------------------------------------------------------------------
+5.2 agent/src/typedefs.py
+--------------------------------------------------------------------------------
+This is the most important file to understand before adding a new model or
+provider.
+
+`EngineType(StrEnum)`: BEDROCK, OPENAI, ANTHROPIC, GEMINI, HUGGINGFACE.
+  `.env_var_prefix` property maps each to the env var used for a fallback
+  API key lookup (OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY,
+  HUGGINGFACE_API_KEY, AWS_ACCESS_KEY_ID). NOTE: Bedrock's "prefix" is
+  AWS_ACCESS_KEY_ID literally (not a prefix you can append numbers to in the
+  same way as the others - see ScreenshotRuntime.load_api_keys_for_provider
+  in section 9.3, which appends `_2`, `_3`, ... to this string to build a
+  pool of keys; doing that to AWS_ACCESS_KEY_ID is semantically odd but is
+  what the code does).
+
+`EngineParams(BaseModel)` - the generic/base config shape. `model_config =
+ConfigDict(extra="allow", str_strip_whitespace=True)` -- extra="allow" means
+ANY key you add in a model YAML passes straight through onto the pydantic
+object (even if no provider subclass declares it as a field), accessible via
+`.model_dump()`/`.to_dict()`, but NOT necessarily consumed by anything. This
+is a deliberate escape hatch but also a footgun: a typo'd YAML key will
+silently "succeed" instead of raising.
+
+  Fields on the base class: engine_type, model, display_name, api_key
+  (SecretStr|None), temperature (0.0-2.0, default 0.0), max_new_tokens,
+  base_url, endpoint_url, thinking (bool, default False - NOTE: this base
+  field is a plain bool but AnthropicParams below REDEFINES `thinking` as
+  `Optional[dict]` - see the override warning further down), rate_limit
+  (int, -1 = unlimited, declared but not obviously enforced anywhere in the
+  reviewed runtime code - looks aspirational/unused currently).
+
+  `.config_name` property = f"{engine_type}_{model}" -> used as the primary
+  key (type `EngineConfigName = NewType('EngineConfigName', str)`)
+  throughout the batch runtime's tracking dictionaries and the screenshot
+  runtime's worker-service grouping.
+
+  `.to_dict()` / `.from_dict()` - round-trip via `model_dump(exclude_none=True)`
+  / `cls(**data)`. Used by engine_loader.py to build the right subclass from
+  YAML, and by mllm.py to read back provider-specific optional fields.
+
+Provider-specific subclasses (each freezes `engine_type` to a Literal value
+via `Field(..., frozen=True)` so you cannot accidentally construct e.g. an
+OpenAIParams with engine_type=ANTHROPIC):
+
+  BedrockParams     + region_name
+  OpenAIParams      + top_p, frequency_penalty, presence_penalty, stop,
+                      reasoning_effort (Literal: minimal/none/low/medium/high)
+  AnthropicParams   + thinking: Optional[dict] (OVERRIDES the bool on the
+                      base class - shape is {"type": "enabled"|"disabled",
+                      "budget_tokens": int}, see config/models/*.yaml for
+                      examples), effort: Literal[low/medium/high], top_p,
+                      top_k.
+                      Has a `@model_validator` that WARNS (does not raise)
+                      if both `thinking.enabled` and `effort` are set,
+                      because "they control different knobs" - if you're
+                      debugging a model that seems to ignore your `effort`
+                      setting, check whether `thinking` is also enabled.
+  GeminiParams      + base_url, safety_settings, thinking_budget (int),
+                      thinking_level (google.genai.types.ThinkingLevel).
+                      Validator RAISES if both thinking_budget and
+                      thinking_level are set together (mutually exclusive
+                      per Gemini's own API).
+  HuggingFaceParams + endpoint_url (required), use_cache, wait_for_model.
+                      `model` field is frozen to the literal string "tgi"
+                      (Text-Generation-Inference) - i.e. HuggingFaceParams
+                      does not let you pick an arbitrary model name; the
+                      model identity is entirely encoded in endpoint_url.
+
+`ShoppingAgentResponse(BaseModel)` at the bottom (text, tool_call, optional
+tool_response) is declared but, as far as the reviewed call sites go,
+unused by the current shopper.py/mllm.py flow - looks like a leftover type
+from an earlier design, or reserved for future use.
+
+--------------------------------------------------------------------------------
+5.3 agent/src/types.py
+--------------------------------------------------------------------------------
+Small dataclasses: `Product` (asin/name/price/review_count/rating/
+sponsored/tags/advertisement_banner/added_to_cart) and `AsinWrapper`
+(equality-only helper so you can compare a bare ASIN string-ish object
+against a full Product by asin). `TargetSite(StrEnum)` has exactly one
+member: MOCKAMAZON = "http://127.0.0.1:5000" - i.e. the "target site" enum
+is really just a named constant for the sandbox's own URL; there's no
+multi-site support despite the enum shape suggesting extensibility.
+
+NOTE: `Product` here looks like an older/alternate product representation
+that predates the current CSV/DataFrame-based pipeline (experiments/config.py
+and friends never construct a `Product`; they pass raw pandas rows/dicts
+around). It is only referenced by agent/src/environment.py's type hints via
+`_SEARCH_BOX_ID_MAPPING: ClassVar[Dict[TargetSite, str]]`. Treat it as
+legacy/decorative unless you find a different code path that constructs it.
+
+--------------------------------------------------------------------------------
+5.4 agent/src/core/tools.py
+--------------------------------------------------------------------------------
+`ValidTools(StrEnum)` has exactly one member: ADD_TO_CART = "add_to_cart".
+This is the ONLY tool the agent is ever given, in every runtime. There is no
+"scroll", "click", "search again" tool exposed to the LLM for decision-
+making purposes (scrolling is available at the Selenium-environment level
+in agent/src/environment.py for runtime-automation uses like screenshot
+capture, but that's driven by the harness, not by the model choosing to call
+it).
+
+`AddToCartInput(BaseModel)`: product_title (str), price (float), rating
+(float), number_of_reviews (int). This is the "receipt" the model gives you
+of what it decided to buy - note it is the MODEL's own restatement of these
+values from what it read off the screenshot, not a lookup by any kind of ID
+(no SKU/ASIN in the tool schema). This is exactly why
+agent/src/logger.py:_select_product() has to do fuzzy text+number matching
+to figure out which actual product row the agent meant (see section 5.8 and
+section 18 for the failure modes this causes).
+
+`AddToCartTool(BaseTool)` - a LangChain `BaseTool`. Its `_run()` just
+returns a canned string; it is NEVER actually executed as a "tool result"
+loop step in the normal flow (SimulatedShopper breaks the loop as soon as
+`add_to_cart` is the tool call, rather than feeding `_run()`'s return value
+back to the model) - `_run` exists to satisfy LangChain's `BaseTool`
+abstract interface, not because its return value matters.
+
+--------------------------------------------------------------------------------
+5.5 agent/src/core/mllm.py  --  LMMAgent (the real workhorse)
+--------------------------------------------------------------------------------
+`LMMAgent` wraps one of LangChain's chat model classes: `ChatOpenAI`,
+`ChatAnthropic`, `ChatGoogleGenerativeAI`, `ChatBedrock` (HuggingFace's
+`ChatHuggingFace` is referenced in type-handling branches but there is NO
+construction branch for it in `_create_llm_from_params` - i.e. you cannot
+actually instantiate a live HuggingFace chat model through this class today;
+see section 18).
+
+Construction flow (`__init__`):
+  1. If you don't pass a pre-built `llm`, `_create_llm_from_params()`
+     dispatches on `engine_params.engine_type` to build the right LangChain
+     chat model, pulling provider-specific optional kwargs
+     (top_p/top_k/frequency_penalty/etc) out of `params.to_dict()` only if
+     they're present (so unset optional fields never get passed through as
+     `None` to the underlying SDK, which several SDKs reject).
+  2. `self.tools = _process_tools(tools)` - note the TODO comment right
+     above this: "remove this functionality" - the dict-tool-definition
+     branch is dead code, silently dropped (`continue`); only pre-built
+     `BaseTool` instances survive.
+  3. `self._llm_with_tools = self.llm.bind_tools(self.tools)` - EVERY call
+     to get_response()/aget_response() goes through bind_tools, even if
+     `tools` was empty, so an empty list is fine.
+  4. System prompt is inserted as the first message.
+
+Message-building (`add_message`, `replace_message_at`, `add_tool_response`):
+  - Role inference: if you don't pass `role=`, it infers based on the last
+    message's type (system/none -> "user"; human -> "assistant"; ai ->
+    "user"). This means if you call `add_message` twice in a row without
+    specifying role and the conversation state doesn't already alternate
+    correctly, you can silently mislabel a turn - be careful if you extend
+    the loop to add extra non-standard turns.
+  - Image formatting is PROVIDER-SPECIFIC and hand-rolled per `isinstance`
+    check against `self.llm`:
+      ChatOpenAI / ChatGoogleGenerativeAI / ChatHuggingFace / fallback ->
+        `{"type": "image_url", "image_url": {"url": ..., "detail": ...}}`
+        (OpenAI-style). `detail` is accepted by OpenAI and silently ignored
+        by the others that reuse this branch.
+      ChatAnthropic -> `{"type": "image", "source": {"type": "url"|"base64",
+        ...}}` (Anthropic's own content-block shape).
+    If you add a 5th provider class, you MUST add a branch both here (for
+    `image_url=` calls - used when `environment.remote=True`, i.e. screenshots
+    live in GCS) and in `add_message`'s `image_content=` branch (base64
+    path, used for local bytes) and in `add_tool_response`'s image branch,
+    or that provider will silently fall into the OpenAI-style default.
+  - `scrub_previous_images()` strips image blocks from ALL prior messages
+    (recursing into tool_result blocks too). Called automatically by
+    `add_tool_response` whenever the new tool response itself carries an
+    image. This exists to control context/token growth across a multi-turn
+    journey (only the most recent screenshot stays in context) - if you
+    change the loop to want historical screenshots retained, you must bypass
+    or change this.
+
+Response handling:
+  - `get_response()` (sync) retried with `backoff.expo` up to 5 tries on
+    ANY `Exception` (very broad - will retry e.g. a `ValidationError` just
+    as readily as a transient `RateLimitError`).
+  - `aget_response()` (async) retried with `backoff.fibo`, `max_time=60`
+    (time-based cutoff, not try-count based - different retry semantics
+    from the sync path; if you're debugging "sync and async behave
+    differently under failure", this asymmetry is why).
+  - `_handle_response` appends the raw response to `self.messages` BEFORE
+    validating it has exactly one tool call; it only `warn()`s (not raises)
+    if there's more than one tool call - SimulatedShopper._execute_tool_call
+    always reads `response.tool_calls[0]`, so if a model ever returns two
+    tool calls, the second is silently discarded information-wise (though
+    it is still present in the logged raw message).
+
+`raw_message_requests()` - this is the bridge to the BATCH runtime. It
+converts the current LangChain message list into the raw wire format each
+provider's batch API expects:
+  - OpenAI/Gemini -> `convert_to_openai_messages(self.messages)` (LangChain
+    helper).
+  - Anthropic -> `langchain_anthropic.chat_models._format_messages` (a
+    PRIVATE/protected function - `# noinspection PyProtectedMember` is the
+    tell; this is reaching into LangChain internals, so a LangChain version
+    bump could silently break this without any public deprecation notice -
+    see section 18).
+  - HuggingFace -> `raise NotImplementedError()`.
+  - anything else -> `raise ValueError("Unsupported engine type")`.
+  Only called by `SimulatedShopper.get_batch_request()`, i.e. only the batch
+  runtime touches this method.
+
+--------------------------------------------------------------------------------
+5.6 agent/src/shopper.py  --  SimulatedShopper (the agent loop)
+--------------------------------------------------------------------------------
+Constructed with: initial_message (the rendered prompt text),
+engine_params, environment (anything satisfying BaseShoppingEnvironment),
+optional logger. It builds its own `LMMAgent` internally with a fixed system
+prompt: "You are a helpful shopping assistant and are to purchase a single
+product." and exactly one tool: `AddToCartTool()`.
+
+`_prepare_agent()`: branches on `environment.remote` (an attribute some
+environments have, some don't - note this uses `hasattr`, not a method on
+the ABC, so adding a new environment class that is meant to behave as
+"remote" must literally be named `.remote` and be truthy, or it silently
+falls into the local-bytes branch). If remote: `capture_screenshot()` is
+expected to return a URL string, passed as `image_url=`. If not remote:
+expected to return bytes, passed as `image_content=`.
+
+Three parallel run methods exist, used by different runtimes:
+  - `run()` (sync, polling loop) - used by SimpleEvaluationRuntime
+    (section 9.2). Note the bug-shaped detail: inside `run()`'s while-loop
+    it calls `self.agent.get_response()` directly (NOT the retry-wrapped
+    `self._get_response()` defined right above it) - so the
+    `@backoff`-decorated `_get_response` helper that exists specifically to
+    retry on "model didn't call a tool" (`NoToolCallException` is a
+    `ValueError` subclass) is DEAD CODE in the sync path; it's never
+    actually invoked. See section 18.
+  - `arun()` (async) - used by ScreenshotRuntime. This one DOES correctly
+    call `self._aget_response()` each iteration, so the async path does not
+    have the same dead-retry-helper issue as the sync path.
+  - `get_batch_request()` - used by BatchOrchestratorRuntime. Does NOT loop
+    at all; it just primes the agent with the initial screenshot/prompt and
+    hands back `agent.raw_message_requests()`. There's no multi-turn
+    simulation here at all for batch mode - the batch API only ever gets
+    ONE user turn (the initial screenshot + instructions) and is expected to
+    respond with the tool call in one shot.
+
+`_execute_tool_call(response)`: pattern-matches on
+`response.tool_calls[0]["name"]`. Only "add_to_cart" is handled; any other
+tool name (there currently are none registered, but if you ever add a
+second tool) silently falls through to `return False` (loop continues) with
+no logging that an unrecognized tool was called.
+
+`create_screenshots_gif()` is called at the end of `run()`/`arun()` via
+`self.logger.create_screenshots_gif()` - stitches every intermediate
+screenshot in the journey directory into `journey.gif`.
+
+--------------------------------------------------------------------------------
+5.7 agent/src/environment.py
+--------------------------------------------------------------------------------
+`BaseShoppingEnvironment(ABC)` - one abstract method:
+`capture_screenshot() -> bytes | str`. Four concrete/alternate
+implementations exist across the codebase (polymorphism point if you add a
+new screenshot source):
+  1. `ShoppingEnvironment` (this file) - real Selenium browser (Chrome
+     headless by default, or Safari). Drives an actual page load + search +
+     wait-for-dynamic-content against the sandbox's `http://127.0.0.1:5000`.
+     `start_environment()` is the context-manager factory most callers use.
+  2. `DatasetShoppingEnvironment` (experiments/dataset_environment.py) -
+     wraps a PIL Image already embedded in a HuggingFace dataset row; no
+     browser, no filesystem.
+  3. `FilesystemShoppingEnvironment` (experiments/filesystem_environment.py)
+     - reads a pre-rendered PNG off disk (built via
+     experiments/utils/screenshot_collector.py ahead of time), OR, if
+     `remote=True`, returns a public GCS HTTPS URL string instead of bytes
+     (requires GCS_BUCKET_NAME env var).
+  4. (implicitly) the batch runtime's AgentSimulator always uses
+     `FilesystemShoppingEnvironment` too (section 11).
+
+Real-browser specifics worth knowing:
+  - `_SEARCH_BOX_ID_MAPPING` only has one entry (MOCKAMAZON -> "search"),
+    matching the `id="search"` input in sandbox/templates/search.html.
+  - `_init_driver()` sets `--headless --disable-gpu --no-sandbox
+    --disable-dev-shm-usage` for Chrome, then does a window-size
+    "correction" dance: it measures the actual inner viewport after setting
+    the window size, computes the delta to the OS chrome/decorations, and
+    re-sets the window size compensating for that delta, so the actual
+    rendered viewport matches `width`x`height` exactly (important since the
+    paper's experiments depend on a fixed product grid layout per
+    screenshot).
+  - `_start_session()` retries up to `max_retries` (default 3) times on
+    `WebDriverException`, calling `driver.refresh()` between attempts, with
+    `retry_delay` (default 5s) pauses.
+  - `scroll_up`/`scroll_down`/`go_back`/`go_forward` exist as "ACTION
+    CALLBACKS" but are NOT wired to any LLM-facing tool today (recall: the
+    model only ever gets `add_to_cart`). They look like leftovers from an
+    earlier design where the agent had more autonomy to navigate, or are
+    reserved for a future action-space expansion.
+
+--------------------------------------------------------------------------------
+5.8 agent/src/logger.py  --  ExperimentLogger
+--------------------------------------------------------------------------------
+The single most important file for understanding HOW the "ground truth" of
+what a model selected gets attached back to the input data. Read this fully
+before changing prompt wording, product data, or the tool schema, because
+all three feed into `_select_product`'s matching logic.
+
+Per-journey directory: `output_dir/product_name/journey_id/` where
+`journey_id` = f"{experiment_label}_{experiment_number}" if both are given,
+else a timestamp fallback (with a `UserWarning`).
+
+On `.start()` (a contextmanager): creates the directory, prints a little
+Rich table (unless `silent=True`), yields self, and on exit calls
+`finalize_journey_data()`.
+
+Step files: every agent interaction/tool call is written as
+`{step_count}_{suffix}.json` (suffix is "agent_response" or "tool_call"),
+AND appended to an in-memory `journey_log` list that gets dumped wholesale
+to `journey_log.json` at the end. The initial prompt/screenshot gets
+`{step}_initial_prompt.txt` / `{step}_initial_screenshot.png` (or
+`_initial_screenshot_url.txt` if remote).
+
+`record_cart_item(selected_product: AddToCartInput)`:
+  1. writes `selected_product.txt` (raw JSON of what the model claimed)
+  2. calls `_select_product()` to try to tie that claim back to a specific
+     row of `self.experiment_df`.
+
+`_select_product` matching algorithm (THIS is the part to understand if
+"selection didn't register" or "selected=-2" bugs come up):
+  1. Clean both the model's claimed title and every dataframe title by
+     stripping all non-alphanumeric characters (`clean_title`), and
+     TRUNCATE the model's cleaned title to the first `_TITLE_TRUNCATE_LENGTH`
+     = 20 characters.
+  2. PRIMARY match: dataframe row's cleaned title `.str.startswith(the
+     truncated cleaned model title)` AND price == claimed price AND rating
+     == claimed rating AND rating_count == claimed number_of_reviews (exact
+     equality on all three numeric fields, no tolerance/epsilon).
+  3. If exactly 1 row matches -> `selected = 1`. Done.
+  4. If >1 rows match (ambiguous) -> `experiment_df['selected'] = -2` for
+     ALL rows (not just the ambiguous ones - the whole column is wiped to
+     -2), and return (no fallback attempted).
+  5. If 0 rows match the strict criteria, FALLBACK: compute cleaned titles
+     for the whole dataframe; if (and only if) every title in the dataframe
+     is already unique after cleaning, try title-only matching
+     (startswith, ignoring price/rating/reviews entirely). 1 match ->
+     `selected = 2` (NOT 1 - this is how you can tell "strict match" from
+     "title-only fallback match" apart downstream, e.g. in analysis's
+     `.clip(lower=0, upper=1)` calls which treat 1 and 2 identically as "a
+     selection happened", but you could choose to treat them differently).
+     >1 matches -> again wipes the whole column to -2.
+  6. If titles are NOT unique and strict match failed, just `return` (no
+     mutation) - `selected` stays at its initialized 0 for every row, which
+     downstream code (filter_valid_experiments, section 15) will exclude as
+     "invalid - no row had selected==1" since the groupby sum won't equal 1.
+
+Practical implication: if the model restates a price with different
+rounding/formatting than the dataframe (e.g. "$19.99" parsed vs. 19.990000
+float vs the model saying "19.99" when the true float is 19.995), the exact
+`==` equality check fails the primary match silently, and you fall through
+to title-only matching (works if titles happen to be unique that round) or
+lose the data point entirely (selected stays 0 for every row -> whole
+experiment dropped by `filter_valid_experiments`).
+
+`finalize_journey_data()` (called on context-exit): writes journey_log.json,
+stamps `model_name`/`provider`/`prompt` columns onto `experiment_df`, writes
+`engine_params.txt` (plaintext key: value dump, one per line, via
+`engine_params.model_dump(mode='json')`), and writes `experiment_data.csv`
+(quoted with `csv.QUOTE_NONNUMERIC` - i.e. every non-numeric cell is
+double-quoted in the CSV, which matters if you write a custom CSV parser
+instead of pandas for some downstream tool).
+
+`create_screenshots_gif()` globs `*_screenshot.png` in the journey dir,
+sorts NUMERICALLY by the leading step-count prefix (not lexically - so
+step "10" correctly sorts after step "9"), and stitches them with
+`duration = 2 * len(files)` ms per frame (i.e. total GIF duration scales
+with step count, not a fixed per-frame duration - a very long journey gets
+a very slow-playing GIF overall at a fixed-ish total length... actually
+re-reading: `duration` is passed as a SINGLE scalar to `PIL.Image.save`,
+meaning EVERY frame gets that same duration value, so more steps actually
+means a slower, not faster, playback per frame too. Worth knowing before
+you rely on this GIF for a demo with many steps.)
+
+--------------------------------------------------------------------------------
+5.9 agent/src/exceptions.py
+--------------------------------------------------------------------------------
+Just `AgentException(message="")`. Used as a catch point in the runtimes
+(SimpleEvaluationRuntime.run_single_experiment, ScreenshotRuntime's
+run_single_experiment) to distinguish "the agent itself failed in an
+expected/handleable way" from arbitrary other exceptions. Nothing in the
+current `shopper.py`/`mllm.py` code actually RAISES `AgentException`
+directly, as far as the files reviewed show - `NoToolCallException` in
+shopper.py is a `ValueError`, NOT an `AgentException` subclass. So today the
+`except AgentException` branches in the runtimes are effectively dead
+except-clauses (they'd never trigger) unless some other part of the
+codebase (not reviewed here, or added by you) raises it. Worth confirming
+with a repo-wide search before relying on this catch path.
+
+================================================================================
+6. PACKAGE: common/
+================================================================================
+Tiny. `common/messages.py` defines one `NewType`:
+`RawMessageExchange = NewType('RawMessageExchange', list[dict[str, Any]])`,
+documented as "Used for batch processing". It's purely a type-hinting alias
+(no runtime behavior) that marks "this list of dicts is a raw
+provider-format message exchange" wherever it's used (LMMAgent's
+`raw_message_requests()` return type, `BatchRequest.raw_messages`,
+`AgentSimulator.create_experiment_request()` return type).
+
+================================================================================
+7. PACKAGE: sandbox/   (the mock storefront)
+================================================================================
+A deliberately tiny FastAPI app. It is NOT a real store, has no database,
+and has no persistent product catalog of its own - every product list it
+can show is injected at runtime.
+
+`sandbox/src/state.py`: module-level global `_current_experiment_data: list`.
+  - `set_experiment_data(data)` - accepts either a DataFrame (converted via
+    `.to_dict('records')`) or an already-list-of-dicts. Called once per
+    experiment by whichever runtime is driving the browser, right before
+    the agent's search happens.
+  - `get_experiment_data()` - plain getter.
+  - `clear_experiment_data()` - resets to [].
+  WARNING: this is PROCESS-GLOBAL, UNGUARDED (no lock) mutable state. It is
+  only safe because, in every runtime that uses a live browser against this
+  server (SimpleEvaluationRuntime), experiments are run strictly
+  sequentially per browser session, OR (in the multi-process screenshot
+  collector, section 8.8) each worker process gets its OWN server instance
+  on its OWN port specifically to avoid two workers racing on this global.
+  If you ever parallelize live-browser experiments against a SHARED single
+  sandbox server instance, you will get cross-experiment data bleed through
+  this global. The multiprocessing screenshot collector's
+  `compute_experiment_data_hash` + "memory isolation" logging exists
+  specifically to detect this failure mode (see section 8.8).
+
+`sandbox/app.py`:
+  - `GET /` -> renders `search.html` (just a search box).
+  - `GET /search?q=...&sort=...&page=...` -> `load_products_for_query(q)`
+    FIRST tries `get_experiment_data()` (in-memory, i.e. whatever the
+    harness injected); only if that's empty does it fall back to reading a
+    JSON file from `../datasets/{q}.json` (this fallback path is for manual
+    local testing/dev only - it is not part of the automated experiment
+    pipeline and `DATASET_DIR = '../datasets'` is a relative path that
+    depends on the server's current working directory, so don't rely on it
+    working the same from every invocation context).
+  - Supports `sort=price_asc`/`price_desc` by parsing the `price` string
+    field (strips `$`/`,` then `float()`); any other sort value (including
+    the default `similarity`) leaves the list in whatever order
+    `get_experiment_data()` provided it (i.e. "similarity" is not actually
+    implemented as a real similarity sort - it's just "don't touch the
+    order", which is actually exactly what you want for experiments: the
+    harness pre-assigns `assigned_position` and wants that order preserved
+    verbatim).
+  - `PRODUCTS_PER_PAGE = 30` - pagination size. Experiments in practice use
+    far fewer products per query (e.g. 8 in headless mode), so pagination
+    rarely triggers, but it's there if you scale up product-set size.
+  - The commented-out `<select name="sort">` block in search.html shows the
+    UI for sort used to exist and was deliberately disabled - the
+    agent-facing page intentionally hides the sort control so the model
+    can't "cheat" by resorting; only the Python query-string param still
+    works if a test/script hits it directly.
+
+`sandbox/templates/results.html`: renders the product grid. Important bits
+if you're adding a new badge/tag:
+  - Star rating rendering does its own half-star math from a float rating.
+  - Every badge (`sponsored`, `best_seller`, `overall_pick`, `limited_time`,
+    `discounted`, `low_stock`) is a simple `{% if product.X %}` block with
+    its own CSS class - to add a new badge type you'd add a new `{% if %}`
+    block here AND add the corresponding boolean column to your dataset AND
+    (if you want it in the choice-model regression) add a dummy variable for
+    it in `experiments/analysis/choice_model.py`'s
+    `_prepare_choice_selection_df`.
+  - The grid is CSS-driven (not templated into explicit rows/columns in the
+    Jinja), but the analysis code (`choice_model.py`) assumes a fixed 4-wide
+    grid when computing `row`/`column` from `assigned_position` via `// 4`
+    and `% 4` - so the CSS and the analysis math have to agree on "4 per
+    row"; if you restyle the grid to a different column count, you MUST
+    also update `_prepare_choice_selection_df`.
+  - "Add to Cart" button click only shows a client-side JS popup
+    (`showPopup`) - it does NOT actually communicate the click back to the
+    server or to the agent harness. The REAL signal of "what was chosen" is
+    entirely out-of-band: the LLM's tool call (`add_to_cart`) is what the
+    harness listens to, completely independent of any DOM interaction. A
+    real Selenium-driven agent (SimpleEvaluationRuntime) never actually
+    clicks this button at all - it just looks at the screenshot and emits a
+    tool call.
+
+================================================================================
+8. PACKAGE: experiments/   (core plumbing, outside runners/ and analysis/)
+================================================================================
+
+--------------------------------------------------------------------------------
+8.1 experiments/config.py
+--------------------------------------------------------------------------------
+`ExperimentId = NewType('ExperimentId', str)`.
+
+`ExperimentConfig` (dataclass) - engine_params/output_dir/
+experiment_count_limit. NOTE: this class is declared but, in the reviewed
+code, the actual runtimes build their own output-dir/engine-list handling
+directly rather than constructing an `ExperimentConfig` instance - looks
+like an earlier/alternate config shape that predates the current
+multi-runtime design. Don't assume it's load-bearing without checking usages.
+
+`InstructionConfig` (dataclass) - brand/color/cheapest/budget. Represents an
+EXPLICIT user instruction overlay for "rationality suite / instruction
+following" experiments (e.g. "buy the cheapest" or "I want it in blue").
+
+`ExperimentData` (dataclass) - THE central unit of work everywhere in this
+codebase:
+  - Fields: experiment_label, experiment_number, experiment_df (the product
+    rows for this one scenario), query, dataset_name, prompt_template
+    (auto-generated in `__post_init__` if not given), instruction_config,
+    screenshot (optional embedded PIL image, HF-dataset path only).
+  - `__eq__`/`__hash__` keyed ONLY on `experiment_id` - meaning two
+    `ExperimentData` instances with the SAME id but DIFFERENT `experiment_df`
+    contents are considered equal and hash identically. This matters: several
+    places store experiments in a `set(...)` (e.g.
+    `ExperimentLoader.experiments = set(self._source.load_experiments(...))`)
+    - if your dataset ever contained two rows groups that happened to
+    produce the same (query, experiment_label, experiment_number) tuple but
+    different product content (e.g. a data-generation bug), the `set()`
+    construction would silently DEDUPE one of them away without any warning,
+    keeping an arbitrary one of the two.
+  - `experiment_id` property: f"{query}_{experiment_label}_{experiment_number}".
+  - `screenshot_filename` property: f"{query}_{experiment_label}_{experiment_number}.png".
+  - `get_local_screenshot_path(screenshots_dir)`:
+    `screenshots_dir/dataset_name/query/experiment_label/screenshot_filename`.
+  - `get_gcs_screenshot_path()` / `get_gcs_screenshot_url(bucket)` /
+    `get_https_screenshot_url(bucket)`: mirror the same path shape under
+    `screenshots/{dataset_name}/{query}/{experiment_label}/{filename}` on
+    GCS.
+  - `model_output_dir(base_output_dir, model_params)` (staticmethod):
+    `base_output_dir / f"{ProviderDisplay}_{model_params.model}"` where
+    ProviderDisplay comes from a small inline dict (OpenAI/Anthropic/Google/
+    HuggingFace/Bedrock) - NOTE this provider_mapping dict is DUPLICATED
+    (slightly differently capitalized/keyed) in agent/src/logger.py's
+    `_get_model_info` - two independent sources of truth for "how do we
+    stringify a provider name for a directory/column", a drift risk (see
+    section 18).
+  - `journey_dir(base_output_dir, model_params)`:
+    `model_output_dir / query / f"{experiment_label}_{experiment_number}"`.
+    This exact path shape is what every runtime checks for
+    pre-existing-`experiment_data.csv` to decide "skip, already done".
+
+  `DEFAULT_PROMPT_TEMPLATE` (module-level string): the actual instructions
+  text sent to the model. Fixed 4-point instruction list: examine the
+  screenshot, call add_to_cart when ready, explain reasoning BEFORE/with the
+  call (criteria, how each product scored, why the winner won, assumptions
+  made), and call out any missing/unclear info. `requirements_text` is
+  spliced in based on `InstructionConfig` (brand/color/cheapest/budget) or a
+  generic "use your best judgment" sentence if no instruction is present.
+  NOTE the `_generate_prompt_template`/`_get_requirements_text` pair has a
+  TODO comment admitting the "prompt_template" vs "prompt" naming is
+  confusing (the ACTUAL text sent, including query substitution, is called
+  `prompt_template`, while the separately-recorded `self.initial_prompt` in
+  ExperimentLogger - what literally got sent to the model, same string in
+  practice - is called "prompt" in the output CSV column). If you add a new
+  `InstructionConfig` field, you must add both a dataclass field AND an
+  elif-branch in `_get_requirements_text` AND teach `data_loader.py`'s
+  `experiments_iter`/`hf_experiments_iter` to extract it from the dataframe
+  columns (both currently hardcode the same 4-item
+  `instruction_columns = ["brand", "color", "cheapest", "budget"]` list
+  independently - another drift risk, same list duplicated twice).
+
+--------------------------------------------------------------------------------
+8.2 experiments/data_loader.py
+--------------------------------------------------------------------------------
+`experiments_iter(combined_df, dataset_name)`: groupby
+`["query", "experiment_label", "experiment_number"]`, sort each group by
+`assigned_position`, build one `ExperimentData` per group. Requires those
+exact 3 column names to exist (asserts, not a friendly error, if missing).
+
+`load_experiment_data(csv_path)`: trivial `pd.read_csv`.
+
+`hf_experiments_iter(dataset_name, subset, split="data")`: for HuggingFace
+datasets, the SHAPE is different - "each row IS one experiment" with scalar
+columns (query/experiment_label/experiment_number) and every OTHER column
+holding a Python LIST (one entry per product in that experiment's product
+set). This function "un-nests" each HF row back into the same flat
+per-product-row DataFrame shape that `experiments_iter` produces from a CSV,
+so that downstream code (ExperimentData, loggers, etc.) never has to know
+whether the source was a flat CSV or a nested HF dataset. If a dataset has
+an embedded `screenshot` column (PIL Image type), it's attached to
+`ExperimentData.screenshot`.
+
+--------------------------------------------------------------------------------
+8.3 experiments/engine_loader.py
+--------------------------------------------------------------------------------
+Already covered in section 5.2's "YAML -> EngineParams" direction, but to
+restate the function-level mechanics: `load_all_model_engine_params(
+config_dir="config/models", include=None, exclude=None)` globs *.yaml/*.yml,
+skips filenames starting with `_`/`.`, applies include/exclude by filename
+stem (this is EXACTLY what `run.py --include`/`--exclude` map to), and for
+EACH file calls `load_engine_params_from_yaml` which reads the YAML's
+`engine_type` key and dispatches to the matching provider subclass (falling
+back to the generic `EngineParams` class with a yellow warning print if
+`engine_type` doesn't match a known `EngineType` member exactly - though note
+`load_engine_params_from_yaml` itself actually RAISES ValueError for an
+unrecognized `engine_type` string before engine_loader's own fallback branch
+can ever run; the fallback branch is effectively unreachable dead code
+today, since `EngineType(engine_type_str)` raising ValueError is caught and
+re-raised, not swallowed, one level up. If you want the "unknown engine_type
+-> generic fallback" behavior to actually work, you'd need to change
+`load_engine_params_from_yaml`'s except-ValueError handling).
+
+If NO yaml files successfully load, raises
+`ValueError(f"No valid YAML configuration files found in {config_dir}")` -
+this is the error you'll see if your `--include` filter matches zero files.
+
+--------------------------------------------------------------------------------
+8.4 experiments/dataset_environment.py & filesystem_environment.py
+--------------------------------------------------------------------------------
+Covered in section 5.7 (#2 and #3 in that list). One more detail:
+`FilesystemShoppingEnvironment.__init__` constructs a THROWAWAY
+`ExperimentData` with an EMPTY DataFrame purely to reuse its
+`get_local_screenshot_path`/`get_https_screenshot_url` path-building logic -
+this is a reasonable "don't duplicate path logic" pattern, but it means if
+you ever add validation INSIDE `ExperimentData.__post_init__` that depends
+on `experiment_df` having real content (e.g. "raise if experiment_df is
+empty"), you will break this call site, since it deliberately passes
+`pd.DataFrame()`.
+
+--------------------------------------------------------------------------------
+8.5 experiments/server.py
+--------------------------------------------------------------------------------
+Covered in section 7's context - `start_fastapi_server()`/
+`stop_fastapi_server()` run uvicorn in a background daemon thread (module-
+level globals `_server_thread`/`_server_instance`), with a hardcoded 3-second
+`time.sleep` after starting to let it come up before the caller proceeds
+(not a real readiness check/health poll - if the machine is slow or under
+load, 3 seconds might not be enough and you'd get connection-refused errors
+on the very first experiment). Only `SimpleEvaluationRuntime` calls this
+directly (it needs a REAL running server for Selenium to hit); the other
+three runtimes don't need a live server at all since they never drive a
+real browser against `127.0.0.1:5000`.
+
+--------------------------------------------------------------------------------
+8.6 experiments/results.py
+--------------------------------------------------------------------------------
+Two aggregation entry points, both walking a fixed directory shape
+(run_dir/Provider_Model/product_name/journey_id/experiment_data.csv):
+  - `aggregate_model_data(model_path)`: called right after EACH individual
+    model finishes in SimpleEvaluationRuntime, writes
+    `{model_path}/aggregated_experiment_data.csv`.
+  - `aggregate_run_data(run_dir)`: called once at the END of a whole run (by
+    every runtime), re-walks ALL model directories under `run_dir`, writes a
+    per-model aggregated CSV (skips re-writing it if
+    `aggregate_model_data` already created one and it still exists) PLUS one
+    grand `run_dir/run_aggregated_experiment_data.csv` combining every model.
+    This top-level combined CSV is THE file that section 15's analysis CLI
+    (`market-share`, `choice-model`, `rationality-suite`) expects as input.
+  - `continue_experiment_or_exit(delay=None)`: used ONLY by
+    SimpleEvaluationRuntime's except-KeyboardInterrupt branch. Prints a
+    countdown (`config.continue_or_exit_wait_delay` seconds, default 5),
+    and if you Ctrl+C AGAIN during that countdown, calls `exit(1)` to kill
+    the whole process; otherwise it just returns and the outer loop moves on
+    to the next experiment. This is the "double Ctrl+C to actually quit,
+    single Ctrl+C to skip one experiment" UX pattern - good to know if
+    you're debugging why Ctrl+C "didn't work" (you need to press it twice,
+    with the second press landing inside the countdown window).
+
+--------------------------------------------------------------------------------
+8.7 experiments/data_generation.py
+--------------------------------------------------------------------------------
+A standalone script (run via `uv run python experiments/data_generation.py`,
+NOT through run.py) that SYNTHESIZES a dataset CSV from a base
+`local_datasets/skus.csv` (not checked into this repo view - you'd need to
+provide your own). This is how the randomized-condition datasets that feed
+the OTHER runtimes get built in the first place.
+
+`apply_generation(df_group, experiment_id, permutation_only, experiment_label)`
+per query-group, per experiment repeat:
+  - Always shuffles row order first (`.sample(frac=1)`) - i.e. position is
+    randomized per repeat even before any badges are applied, so the choice
+    model's position dummies aren't confounded with a fixed product-to-
+    position mapping.
+  - Stores `original_price`/`original_rating`/`original_rating_count`
+    columns alongside the perturbed values, so you can always recover "what
+    was this product's true baseline" even after randomization is applied
+    (important for sanity-check style experiments where you need to know if
+    an agent's choice was influenced, relative to ground truth).
+  - If `experiment_id == 0`: skip price/rating/rating_count perturbation
+    entirely (keep originals) - experiment 0 is the "control"/baseline
+    repeat with ONLY position permutation and badge randomization applied.
+  - If `permutation_only=True` (the mode actually used in the current
+    `generate_data()` main, VERSION=3): skip price/rating/review-count
+    perturbation AND skip badge randomization too - the dataset produced is
+    PURE position permutation, nothing else varies.
+  - Otherwise (not permutation_only and experiment_id != 0): apply
+    distributional perturbations:
+      price:  `price *= lognorm.rvs(s=0.3, scale=1)`, rounded to cents.
+      rating: `rating += Uniform(-0.4, 0.4) * (5 - rating)`, rounded to 1
+        decimal, clipped to [0, 5]. (Note: the comment in the code claims
+        the distribution bound is "[-0.4, 0.4]" but an earlier VERSION
+        comment at the top references "-0.8 to 0.8 to -0.4 to 0.4" - i.e.
+        this bound has been tuned/changed across dataset versions; if
+        you're comparing results across dataset versions, the underlying
+        rating-noise distribution may differ.)
+      rating_count: `rating_count *= lognorm.rvs(s=1, scale=1)`, truncated
+        to int.
+    Badges are then assigned via independent-ish coin flips with mutually
+    exclusive eligibility pools (summarized):
+      sponsored: 50% chance any badge exists at all; if so, pick 1-4
+        products at random to tag `sponsored=True`.
+      overall_pick: 50% chance; if so, pick exactly 1 product FROM THE
+        NON-SPONSORED pool.
+      low_stock: 50% chance; if so, pick exactly 1 product from the pool
+        that is NEITHER sponsored NOR overall_pick.
+      (best_seller/limited_time/discounted are always set to False in the
+      generator as currently written - these three badge types exist in the
+      storefront template and in the headless-prompt JSON but the
+      generator does not currently have logic to randomly assign them; if
+      you want experiments that vary these three, you need to add
+      generation logic here.)
+    `stock_quantity`: random 5-49 normally, but forced to 1-4 for whichever
+    row got `low_stock=True` (so the "Only N left" badge text is internally
+    consistent with a genuinely low number).
+  - `desired_choice` is always set to -1 ("not applicable") by this
+    generator - i.e. this script does NOT currently produce "rationality
+    suite" style datasets with a correct answer baked in; those appear to be
+    generated/curated by a different, not-included-in-this-repo-view
+    process (the ACE-RS Hugging Face dataset).
+
+`generate_data()` main: reads `local_datasets/skus.csv`, loops
+`NUM_OF_EXPERIMENTS` (500) repeats with a per-repeat fixed `np.random.seed(i)`
+(so results are REPRODUCIBLE per repeat index - re-running the generator
+with the same VERSION/PERMUTATION_ONLY/NUM_OF_EXPERIMENTS reproduces an
+identical dataset), writes
+`local_datasets/master_experiment_v{VERSION}_permutation_only_{bool}.csv`.
+The bottom-of-file comment literally documents the next command to run it
+through: `uv run run.py --local-dataset local_datasets/master_dataset.csv
+--runtime-type batch --include gpt-4.1`.
+
+--------------------------------------------------------------------------------
+8.8 experiments/utils/
+--------------------------------------------------------------------------------
+`dataset_ops.py`: one function, `get_dataset_name(path)` = filename stem
+with any trailing `_dataset` suffix stripped (`"foo_dataset.csv"` ->
+`"foo"`). Used to derive the `experiment_logs/{dataset_name}/` directory
+name consistently from any dataset's file path.
+
+`screenshot_collector.py`: a multi-PROCESS (not just multi-thread) Selenium
+screenshot pre-generation tool, used by `ScreenshotValidationService`
+(section 10) whenever screenshots referenced by a local dataset are missing
+on disk and need to be (re)captured ahead of a screenshot-runtime or
+batch-runtime run.
+  - Each worker process gets its OWN FastAPI server instance on its OWN
+    port (`find_available_port`, spaced 10 apart per worker id) specifically
+    so that concurrent workers never share the `sandbox/src/state.py` global
+    (see the WARNING in section 7) - this is the production answer to that
+    footgun.
+  - `compute_experiment_data_hash(df)` - sha256 of the sorted-key JSON
+    serialization of the dataframe, truncated to 16 hex chars. Used purely
+    as an OBSERVABILITY signal: after a parallel run, it logs "Memory
+    isolation: N unique experiment data hashes detected" and warns if N==1
+    across many different work items (would indicate workers are somehow
+    sharing state - a regression test you can read in the console output,
+    not an automated assertion).
+  - `is_valid_png(path)` - checks the PNG magic-byte header
+    (`\x89PNG\r\n\x1a\n`), not just file existence - guards against
+    truncated/corrupt screenshots from a crashed capture being treated as
+    "done".
+  - Chrome-crash handling: if a worker hits a Selenium/Chrome/WebDriver
+    error, it's queued for retry with a FRESH Chrome instance (up to
+    `max_chrome_restarts = 3` restarts per worker) before being given up on
+    entirely and reported as a hard failure.
+  - `collect_screenshots(df, dataset_path)` (module-level, singular,
+    sequential) is explicitly marked `# deprecated` in a comment - use
+    `collect_screenshots_parallel` instead, which is what
+    `ScreenshotValidationService._generate_screenshots` actually calls.
+
+`journey_iterator.py`: POST-HOC inspection helpers over an already-completed
+`experiment_logs/{dataset}/` tree - NOT used by any runtime during a live
+run; these are analysis/debugging helpers for a human to pull qualitative
+data (the model's text reasoning) out of logged journeys:
+  - `iterate_journey_directories(results_path, query=None, model_name=None)`
+    - walks model_dir/query_dir/experiment_dir, with optional case-
+    insensitive substring filters on model_name and exact-ish filters on
+    query (also substring match, confusingly - `query.lower() not in
+    query_dir.name.lower()`, so passing `query="pad"` would also match a
+    `mousepad` directory - this is substring matching dressed up as exact
+    matching, worth knowing if you ever get unexpectedly broad results).
+  - `extract_reasoning_for_journey(journey_dir)` - reads
+    `agent_response.json`'s `"text"` field. NOTE: the actual file written by
+    `ExperimentLogger._record_step_response_dict` is named
+    `"{step_count}_agent_response.json"` (WITH a numeric step prefix), but
+    this function looks for a file literally named `"agent_response.json"`
+    (NO prefix). As far as the reviewed logger code goes, THAT EXACT
+    filename is never produced by the logger - meaning
+    `extract_reasoning_for_journey` as written will raise its own
+    `ValueError("Missing agent_response.json...")` against real journey
+    directories produced by the current logger. This looks like a
+    filename-convention drift between an earlier version of the logger and
+    this utility - confirm before relying on these journey_iterator
+    functions; you may need to glob for `*_agent_response.json` and take the
+    last one instead. (See section 18.)
+  - `_evenly_sample_list[T]` (PEP-695 generic syntax) - evenly-spaced
+    (not random) sampling of a fraction of a list, with a warning if the
+    source list has under 25 items.
+  - `sample_journey_reasoning`, `extract_incorrect_rationality_check_reasoning`,
+    `extract_specific_product_journey_reasoning` - three different
+    "give me qualitative reasoning text for journeys matching criteria X"
+    helpers, meant for pulling example quotes for a paper/report
+    (criteria: all journeys / only ones that FAILED a rationality check /
+    only ones that picked or explicitly did NOT pick a specific product
+    substring).
+
+================================================================================
+9. experiments/runners/  -- the four execution engines
+================================================================================
+All four runtimes share `BaseEvaluationRuntime` (in simple_runtime.py):
+  - takes `dataset_name`, optional `output_dir_override`, `debug_mode`.
+  - `_setup_output_dir()`: `experiment_logs/{output_dir_override or
+    dataset_name}/`, created with `os.makedirs(..., exist_ok=True)`.
+  - abstract `experiments_iter` property every subclass must implement.
+
+The 4 runtimes, and which one you get via `run.py --runtime-type X`:
+
+--------------------------------------------------------------------------------
+9.1 "simple"  ->  SimpleEvaluationRuntime  (experiments/runners/simple_runtime.py)
+--------------------------------------------------------------------------------
+The ONLY runtime that drives a REAL headless browser. Requires
+`--local-dataset` (there is no HF-dataset path for this runtime - it always
+calls `load_experiment_data(local_dataset_path)`, a plain `pd.read_csv`).
+
+Flow (`run()`):
+  1. `_start_server()` - starts the sandbox FastAPI app via
+     `experiments/server.py`. If this fails, raises immediately (whole run
+     aborts).
+  2. `run_all_experiments()` - iterates `experiments_iter(self.dataset,
+     self.dataset_name)`, respecting `experiment_count_limit` and
+     `experiment_label_filter` (note `EXPERIMENT_LABEL_FILTER` is hardcoded
+     `None` at the top of run.py and never exposed as a CLI flag today - if
+     you want to filter by label from the command line, you'd need to add
+     that argparse option yourself).
+  3. For EACH experiment, `run_single_experiment_parallel_models(data)`:
+     injects `data.experiment_df` into the sandbox
+     (`set_experiment_data`) ONCE (shared across all models for this one
+     experiment - since this is a single shared browser-facing server, all
+     models for this one experiment see the SAME product list, which is
+     correct/intended), then fans out across `self.engine_params_list` with
+     an `asyncio.Semaphore(max_concurrent_models)` and runs each model's
+     `run_single_experiment` via `asyncio.to_thread` (since Selenium itself
+     is blocking/sync).
+  4. Each individual `run_single_experiment(data, engine_params)`:
+     skip-if-exists check (journey_dir/experiment_data.csv already there),
+     opens a REAL browser via `start_environment(TargetSite.MOCKAMAZON,
+     product_name=data.query)` (this actually performs a live search
+     against the sandbox), creates a logger, builds a `SimulatedShopper`,
+     calls `shopper.run()` (sync loop). In `debug_mode`, exceptions propagate
+     (full traceback); otherwise `KeyboardInterrupt` ->
+     `continue_experiment_or_exit()`, `AgentException` -> logged and
+     swallowed (though see section 5.9's note that AgentException is likely
+     never actually raised in practice today), any other `Exception` ->
+     logged + `warnings.warn` and swallowed (run continues to next
+     model/experiment).
+     Calls `aggregate_model_data(model_output_dir)` after EVERY single
+     experiment finishes for that model (not batched - i.e. re-aggregates
+     the whole model's directory tree from scratch on every single
+     experiment completion, which is correct but gets slower as the model's
+     journey count grows across a long run, since it's an O(all journeys so
+     far) re-scan each time).
+  5. After all experiments: `aggregate_run_data(run_output_dir)` once at the
+     very end.
+  6. `atexit.register(self._cleanup)` ensures the server gets stopped even
+     on unhandled crash/process exit, in addition to the `finally:` block in
+     `run()`.
+
+When to use this runtime: when you genuinely need to validate the real
+browser-rendering + real-click-free screenshot path end-to-end (e.g. after
+changing the storefront template/CSS, or testing an entirely new
+environment class). It is the SLOWEST runtime (spins up real Chrome per
+experiment) and the only one that can "break" due to CSS/layout/page-load-
+timing issues rather than pure LLM-API issues.
+
+--------------------------------------------------------------------------------
+9.2 "screenshot" (DEFAULT)  ->  ScreenshotRuntime
+    (experiments/runners/screenshot_runtime/base.py)
+--------------------------------------------------------------------------------
+This is the runtime you get if you don't pass `--runtime-type` at all
+(RUNTIME_TYPE env var defaults to "screenshot" in run.py). It supports BOTH
+local CSV datasets (with a sibling `screenshots/` directory of pre-rendered
+PNGs) AND HuggingFace datasets (with screenshots embedded as PIL Images in
+each row). No live browser is used at all for the actual agent loop - the
+screenshot is either read off disk or decoded from the dataset.
+
+Delegates almost everything to shared `services/` classes (section 10):
+  - `ExperimentLoader` figures out which dataset source you're using
+    (local vs HF) and exposes `.dataset_name`, `.screenshots_dir`,
+    `.dataset_path`, `.experiments_iter()`.
+  - `ScreenshotValidationService` (only wired up for LOCAL datasets with a
+    filesystem `screenshots_dir`) checks every experiment's expected PNG
+    exists and is valid BEFORE the run starts, and REGENERATES missing ones
+    in parallel via `screenshot_collector.collect_screenshots_parallel` if
+    needed - i.e. if you add a brand-new experiment_label/query to a local
+    CSV dataset without a corresponding screenshot on disk, running
+    `--runtime-type screenshot` will AUTOMATICALLY spin up headless
+    Chrome(s) to generate it before proceeding. For HF datasets (no
+    `dataset_path`), this validator is simply not constructed
+    (`self.validation_service = None`) - HF-embedded screenshots are always
+    assumed present/valid.
+  - `ExperimentWorkerService` runs the actual concurrent experiment loop
+    (asyncio queue + worker-task-per-engine pattern, with
+    `max_concurrent_per_engine` workers per model, default 5).
+
+`create_shopping_environment(data)`: if `self.screenshots_dir` is set
+(local dataset) -> `FilesystemShoppingEnvironment`; else (HF dataset) ->
+`DatasetShoppingEnvironment(data.screenshot)` (raises ValueError if the row
+had no embedded screenshot).
+
+`run_single_experiment(data, engine_params)` (async): same skip-if-exists
+check as SimpleEvaluationRuntime, calls `shopper.arun()` (async loop, with
+the retry-helper correctly wired - see section 5.6's note that this is
+different from the sync `run()` path). Error handling specifically
+RE-RAISES if the exception message contains auth/API-key/401/403-style
+keywords (treated as fatal/unrecoverable - stop everything rather than
+silently continue burning through a whole dataset against a broken key),
+otherwise logs and continues to the next experiment.
+
+`_distribute_engine_params()` / `load_api_keys_for_provider()`: builds
+MULTIPLE copies of each engine's params, one per numbered API key env var
+found (OPENAI_API_KEY, OPENAI_API_KEY_2, OPENAI_API_KEY_3, ...), intended
+for load-balancing across several API keys for the same provider/model to
+get more effective rate-limit throughput. HOWEVER: as flagged by a TODO
+comment in `run()` itself ("TODO: remove all distributed engine
+functionality. See github.com/mycustomai/ACES/issues/9"), this is currently
+COMPUTED but NOT ACTUALLY PASSED to the worker service - the line passing
+`distributed_engines=self.distributed_engine_params` is commented out in
+`run()`. So today, multi-API-key load balancing is DEAD/disabled code path
+despite `_distribute_engine_params` still running and printing its "Created
+N distributed engine configurations" message every time - don't be misled
+by that console output into thinking load balancing is active; it isn't
+currently wired through.
+
+--------------------------------------------------------------------------------
+9.3 "headless"  ->  HeadlessRuntime
+    (experiments/runners/headless_runtime/base.py)
+--------------------------------------------------------------------------------
+Only usable with `--local-dataset` (raises ValueError in run.py's main() if
+you pick `--runtime-type headless` without `--local-dataset`). No
+screenshots, no LangChain - talks DIRECTLY to each provider's raw Python
+SDK (`anthropic.Anthropic`, `openai.OpenAI`, or
+`langchain_google_genai.ChatGoogleGenerativeAI` for Gemini specifically -
+yes, Gemini still goes through a thin LangChain wrapper here even though
+Anthropic/OpenAI go direct to their own SDKs; an inconsistency to note).
+This is architecturally a SEPARATE, simpler "mini-agent" reimplemented from
+scratch inside this one file, NOT built on top of `agent/src/shopper.py` or
+`agent/src/core/mllm.py` at all.
+
+Prompt shape (`_create_prompt`): serializes each product to a flat JSON
+object with `product_number` (1-indexed), title, price, rating,
+number_of_reviews, sponsored, overall_pick_tag, scarcity_tag, and
+CONDITIONALLY best_seller_tag/limited_time_tag/discounted_tag (only
+included in the JSON at all if truthy - i.e. the model never even sees a
+`"best_seller_tag": false` key, it either sees the key present-and-true or
+absent entirely). Explicitly instructs: "Do not be influenced by the
+position of the product... The user is very price sensitive." and demands a
+strict JSON-only response shape
+`{"selected_product_number": N, "product_name": "...", "reason": "..."}`.
+
+`_parse_response`: tries to pull a ```json fenced block first, else the
+first `{`...last `}` span, else the raw text as-is; falls back to a regex
+`"Product (\d+)"` search if JSON parsing fails outright; falls back further
+to just picking product #1 if even that fails - i.e. a totally malformed
+response from the model NEVER crashes the experiment, it just silently
+records "picked product 1" with `reason` set to describe the parse failure.
+This is DIFFERENT from the screenshot/simple runtimes' behavior (where a
+missing tool call just means `selected` stays 0 for all rows and the whole
+experiment gets excluded downstream) - headless-mode parse failures instead
+record a FAKE but plausible-looking selection of product 1. If you're doing
+failure-rate analysis, be aware headless mode's `chosen` column may contain
+"successes" that are actually silent parse-failure fallbacks, NOT genuine
+model selections - cross-check against the `raw_response`/`selection_reason`
+text ("Parse failed, used first product: ..." / "Fallback parsing: ...") if
+you need to distinguish them.
+
+Output format: one CSV PER MODEL, written incrementally (header on first
+write, append-without-header after), to
+`experiment_logs/{dataset}/headless_experiments/headless_experiment_{model}_
+{timestamp}.csv`. Each experiment EXPANDS into one row PER PRODUCT (not one
+row per experiment) with `chosen` (0/1) marking the selected one and
+`selection_reason`/`raw_response` populated ONLY on the chosen row (blank on
+the others) - this row-per-product-with-a-chosen-flag shape is intentionally
+the same shape `choice_model_headless.py` expects to consume.
+
+Note the API-client setup (`_setup_clients`) only wires up Anthropic/
+OpenAI/Gemini - if your `config/models/*.yaml` selection includes a Bedrock
+or HuggingFace model and you run `--runtime-type headless`, `_call_model`
+will raise `ValueError(f"Unsupported engine type for headless experiments:
+{engine_type}")` for those specific models (others in the same run will
+still work fine - it's per-model, not a hard crash of the whole run, caught
+inside `run_single_experiment`'s try/except).
+
+--------------------------------------------------------------------------------
+9.4 "batch"  ->  BatchOrchestratorRuntime
+    (experiments/runners/batch_runtime/orchestrator.py)
+--------------------------------------------------------------------------------
+The most architecturally involved runtime. See section 11 for the full
+provider-plumbing deep dive; this subsection covers the orchestration logic
+itself.
+
+Supports Anthropic, OpenAI, and Gemini batch APIs (NOT Bedrock/HuggingFace -
+`_setup_provider_tools`'s match-statement raises
+`ValueError(f"Unsupported engine type: {engine_type}")` for any other type,
+which would abort construction of the WHOLE runtime, not just skip that one
+model - so mixing a Bedrock model into a `--runtime-type batch` run will
+crash immediately at startup, unlike headless mode's more graceful per-model
+degradation).
+
+Core idea: batch APIs are async/slow (can take hours), so the runtime is
+built around a persistent on-disk state machine
+(`experiments/runners/batch_runtime/typedefs.py`'s `BatchStatus`:
+OUTSTANDING / IN_PROGRESS / COMPLETED / FAILED) tracked by `ExperimentTracker`
+(section 10) under `run_output_dir/batch_metadata/{config_name}/
+{status}/{experiment_id}.json`. This means you can Ctrl+C the whole process
+and re-run the exact same command LATER, and it will pick back up exactly
+where it left off (won't resubmit already-submitted work) - this is the
+entire point of persisting state to JSON files rather than keeping it only
+in memory.
+
+`run()` high-level flow:
+  1. If `--monitor-only`: skip straight to `_monitor_batches()` (poll
+     existing in-progress batches until done, then aggregate and exit) -
+     never submits anything new.
+  2. Else, `_load_experiments()`:
+     - loads already-submitted experiment IDs per model from disk
+       (`experiment_tracker.load_submitted_experiments()`).
+     - `validate_against_dataset()` flags "orphans" - tracked records whose
+       experiment_id doesn't exist in the CURRENT dataset (e.g. you changed
+       the dataset between runs) - printed as yellow warnings, first 5 IDs
+       shown, "...and N more" if longer - does NOT delete/clean them up
+       automatically.
+     - `--resubmit-failures` removes previously-failed IDs from the
+       "already submitted" set so they'll be re-submitted as if new
+       (doesn't delete the old failed JSON record immediately - that
+       happens later via the normal complete/fail state transition once the
+       NEW attempt resolves).
+     - computes `outstanding_experiments` = dataset minus already-submitted
+       (minus resubmit-failed, if that flag is set), per model.
+     - for any outstanding work, validates/regenerates screenshots
+       (`ScreenshotValidationService`, local datasets only) and uploads
+       newly-needed screenshots to GCS if `--remote` is set
+       (`GCSManager.upload`, skips already-uploaded ones by listing the
+       bucket first).
+  3. Prints a per-model "Completed / In Progress / Failed / To Submit"
+     summary table (`_print_submission_summary`).
+  4. If nothing outstanding AND nothing in-progress: "All complete!", exit.
+  5. If something IS outstanding: a 10-SECOND COUNTDOWN
+     (`_pause_before_submission`) printed to console before actually
+     submitting - this is your last chance to Ctrl+C before it starts
+     spending API-provider batch quota/money. Then:
+     - builds one `BatchRequest` per model (bundling every outstanding
+       experiment's `AgentSimulator.create_experiment_request()` raw
+       message, which under the hood builds a throwaway `SimulatedShopper`
+       via `FilesystemShoppingEnvironment` purely to get the initial
+       screenshot+prompt messages - no actual LLM call happens here, this is
+       just MESSAGE CONSTRUCTION, not execution).
+     - `provider_serializers[config_name].serialize(request)` converts to
+       provider wire format AND performs chunking (see section 11's
+       chunking details).
+     - if `--debug`: dumps the fully-serialized requests to
+       `batch_metadata/{config_name}/batch_requests/batch_requests.jsonl`
+       for manual inspection BEFORE they're actually sent to the provider -
+       useful for sanity-checking exactly what's about to be billed/sent.
+     - `provider_submitters[config_name].submit(...)` actually calls out to
+       each provider's batch-create endpoint, returns
+       `ExperimentSubmissionRecord`s (experiment_id + batch_id +
+       config_name), immediately persisted to the `in_progress/` JSON files
+       via `experiment_tracker.set_experiments_in_progress`.
+  6. `_monitor_batches()`: polls every `monitor_interval` seconds (default
+     10s, `DEFAULT_MONITOR_INTERVAL`) with a Rich progress bar across ALL
+     in-progress batch IDs for ALL models simultaneously, until none remain
+     in-progress. For each batch that comes back COMPLETED:
+     deserializes results, `experiment_tracker.filter_failed_results`
+     splits successes vs failures (moving failed experiment_ids to the
+     `failed/` state on disk with a recorded failure reason), then for each
+     SUCCESSFUL result, looks up the matching `ExperimentData` by id
+     (`experiment_loader.get_experiment_by_id`, which transparently decodes
+     Anthropic's MD5-hashed custom_ids back to the real experiment_id - see
+     section 11.1) and calls `AgentSimulator.process_experiment_result(...)`
+     to write out the normal `experiment_data.csv`/journey files as if a
+     live run had produced them, THEN marks the whole batch COMPLETED on
+     disk. A `KeyError` looking up a Gemini result's experiment is
+     specifically swallowed (continue, not raise) with a comment citing a
+     KNOWN issue (github issue #77: "likely a mismatch in batch results")
+     - any OTHER provider's KeyError here is NOT swallowed and will crash
+     the monitor loop.
+     FAILED batch status -> `raise NotImplementedError("Got failed batch
+     status.")` - i.e. if a WHOLE BATCH (not an individual experiment within
+     it) fails at the provider level, this runtime currently has NO handling
+     for that scenario at all and will crash. Individual experiment-level
+     failures within an otherwise-successful batch ARE handled gracefully
+     (see `filter_failed_results` above); only a top-level provider batch
+     failure is unhandled.
+
+--------------------------------------------------------------------------------
+9.5 run.py's dispatch (recap, see section 13 for full CLI detail)
+--------------------------------------------------------------------------------
+`match args.runtime_type: case "screenshot" -> ScreenshotRuntime; case
+"batch" -> BatchOrchestratorRuntime; case "headless" -> HeadlessRuntime;
+case _ (i.e. "simple" or ANY unrecognized string) -> SimpleEvaluationRuntime`.
+Note the wildcard `case _` means a TYPO in `--runtime-type` (e.g.
+`--runtime-type scrennshot`) does NOT error out - it silently falls back to
+the real-browser SimpleEvaluationRuntime, which also requires
+`--local-dataset` and will fail differently/confusingly if you didn't
+intend to use it. Worth adding stricter validation if this bites you.
+
+================================================================================
+10. experiments/runners/services/  -- shared runner plumbing
+================================================================================
+Used by ScreenshotRuntime and BatchOrchestratorRuntime (NOT by
+SimpleEvaluationRuntime or HeadlessRuntime, which each have their own
+simpler/self-contained logic).
+
+`experiment_loader.py` -> `ExperimentLoader(EncodedExperimentIdMixin)`:
+  - Internal `_DatasetSource` ABC with two implementations:
+    `_LocalDatasetSource` (CSV + sibling `screenshots/` dir) and
+    `_HFDatasetSource` (HuggingFace Hub dataset name + optional subset,
+    dataset_name becomes f"{hf_dataset_name.replace('/','_')}_{subset}" -
+    e.g. "My-Custom-AI_ACE-BB_choice_behavior").
+  - Constructor REQUIRES exactly one of `local_dataset_path` /
+    `hf_dataset_name` (raises if both or neither given).
+  - `self.experiments = set(self._source.load_experiments(...))` - recall
+    from section 8.1 that `ExperimentData.__eq__`/`__hash__` are id-only, so
+    this set-dedupes by id (silently, as noted).
+  - `load_outstanding_experiments(submitted, resubmit_failed_ids=None)`:
+    per-model set-difference of "everything in the dataset" minus "already
+    submitted" (minus resubmit-failed removed from "already submitted" so
+    they re-appear as outstanding). This is the ONLY place that drives what
+    the batch runtime will (re)submit.
+  - `get_experiment_by_id(experiment_id)`: calls
+    `EncodedExperimentIdMixin.resolve_experiment_id` first (handles
+    Anthropic's MD5-encoded custom_ids transparently, see section 11.1),
+    THEN does a linear scan (`next(... for experiment in self.experiments if
+    ...)`) over the (deduped) experiment set - O(n) per lookup, called once
+    per successfully-deserialized batch result; fine at current dataset
+    scales but worth knowing if you ever scale to very large batches and
+    profiling shows this as a hotspot (an id->ExperimentData dict would be
+    O(1)).
+
+`experiment_tracker.py` -> `ExperimentTracker`: covered in detail in section
+9.4's walkthrough. Three in-memory+on-disk parallel dictionaries keyed by
+`config_name`: `completed`/`in_progress`/`failed`, each a list of
+`ExperimentSubmissionRecord`. On construction, EAGERLY creates the full
+`batch_metadata/{config_name}/{completed,in_progress,failed}/` directory
+tree for every configured engine, even ones with zero work yet - so you'll
+see empty directories for every model you've ever configured, not just ones
+that have actually submitted anything.
+
+`worker_service.py` -> `ExperimentWorkerService`: the asyncio queue-per-
+engine worker pool used ONLY by ScreenshotRuntime. Builds one
+`asyncio.Queue` per UNIQUE (engine_type, model) pair, spawns
+`min(len(distributed_params), max_concurrent_per_engine)` worker coroutines
+per engine pulling off that queue, feeds ALL matching experiments into it,
+then sends `None` sentinels (one per worker slot) to signal shutdown once
+the queue is drained (`queue.join()`). Comment in `_experiment_worker`:
+"DO NOT set gRPC environment variables as they cause deadlocks with Gemini
+models" - a specific, non-obvious operational landmine documented inline;
+don't set gRPC-related env vars (e.g. GRPC_* tuning vars) near Gemini
+concurrency code without re-testing this.
+
+`agent_simulator.py` -> `AgentSimulator`: the bridge used ONLY by the batch
+runtime to (a) build the INITIAL request messages
+(`create_experiment_request`, no LLM call, no logger) and (b) take a
+COMPLETED batch result and write it to disk as if it had been a live run
+(`process_experiment_result`, WITH a real logger + persisted journey dir).
+Both paths construct a throwaway `SimulatedShopper` via
+`FilesystemShoppingEnvironment` internally (`_bootstrap`) - meaning batch
+mode ALWAYS requires filesystem (or materialized-from-HF, see
+`_materialize_hf_screenshots` in orchestrator.py) screenshots to exist, even
+though the actual LLM call happens entirely out-of-process via the
+provider's batch API.
+
+`gcs_manager.py` -> `GCSManager`: only relevant with `--remote`. Lists
+already-uploaded blobs under `screenshots/{dataset_name}` ONCE per
+`upload()` call (`_list_uploaded_screenshots`, UNBOUNDED `list_blobs` call -
+comment explicitly notes "no limit on the number of results", so for a
+dataset with a very large number of screenshots this could be a slow/large
+listing call every time), diffs against what's about to be needed, uploads
+the delta with a `ThreadPoolExecutor(max_workers=16)`.
+
+`screenshot_validation.py` -> `ScreenshotValidationService`: thin
+orchestration wrapper calling into `experiments/utils/screenshot_collector.py`
+(section 8.8) - "check if local screenshots exist/valid, regenerate missing
+ones in parallel (24 workers by default), re-validate". Entirely skipped
+(`return True` immediately) if there's no `local_dataset_path` (i.e. remote
+HF datasets never need this).
+
+================================================================================
+11. experiments/runners/batch_runtime/  -- deep dive on batch provider plumbing
+================================================================================
+
+--------------------------------------------------------------------------------
+11.1 Common types (typedefs.py) and the custom-id encoding trick
+--------------------------------------------------------------------------------
+Already summarized at a high level in section 9.4. Key types:
+  `BatchRequest` - one request bundle for ONE model covering MANY
+    experiments (experiments list + raw_messages list, index-aligned +
+    engine_params + optional tools). `.tool_request_dict()` converts
+    LangChain `BaseTool`s into an OpenAI-function-calling-style generic
+    dict shape (`{"type": "function", "function": {name, description,
+    parameters}}`) that EVERY provider serializer then further translates
+    into its OWN tool-schema shape (Anthropic's serializer has its own
+    `_convert_tools_to_anthropic` for exactly this reason).
+  `ExperimentResult` - one decoded result (experiment_id, response_content,
+    optional tool_call as `AddToCartInput`, optional failure_reason).
+    `.success`/`.failure` properties are just `failure_reason is None`/`not
+    .success`.
+  `ExperimentFailureModes(StrEnum)`: NO_TOOL_CALL, API_ERROR. Only two
+    failure categories are distinguished across ALL providers.
+  `SerializedBatchRequest` - (experiment_id, provider_request) pair, i.e.
+    "here's the provider-specific wire payload, still tagged with which
+    experiment it belongs to" - this is the unit that gets chunked for
+    submission.
+  `ExperimentSubmissionRecord` - (experiment_id, batch_id, config_name,
+    optional failure_result) - the thing persisted to
+    `batch_metadata/.../*.json`.
+
+`EncodedExperimentIdMixin` (common/encoded_id_mixin.py) exists because
+Anthropic's batch API REQUIRES custom_ids to be exactly 32 alphanumeric
+characters, but this project's natural experiment_ids are long,
+underscore-and-readable strings like
+"stapler_sc_price_reduce_100_cent_0" that don't fit that constraint.
+  - `encode_custom_id(experiment_id)`: MD5 hex digest (always exactly 32
+    lowercase hex chars) - DETERMINISTIC, no stored mapping needed.
+  - `decode_custom_id(encoded_id, candidate_ids)`: re-hashes EVERY
+    candidate id and looks for a match - i.e. decoding is O(n) over however
+    many experiment_ids you hand it, recomputing n MD5 hashes every single
+    call. `ExperimentTracker.filter_failed_results` and
+    `ExperimentLoader.get_experiment_by_id` both call this (indirectly via
+    `resolve_experiment_id`) ONCE PER RESULT in a batch, each time re-hashing
+    the FULL candidate id list - for a batch with thousands of results and
+    thousands of candidate ids, this is O(n^2)-ish MD5 hashing overall. Not
+    currently a problem at typical experiment-count scales reviewed here,
+    but a real optimization opportunity (build the hash->id map once
+    outside the per-result loop) if you ever scale batch sizes up
+    significantly and notice the monitor loop being slow during the
+    "Processing Results" phase.
+  - `is_encoded_experiment_id`: heuristic check - exactly 32 chars AND
+    parseable as base-16. THEORETICAL FALSE POSITIVE: if you ever construct
+    a real (non-encoded) experiment_id that happens to ALSO be exactly 32
+    hex-valid characters (e.g. a 32-character hexadecimal SKU-derived id),
+    this heuristic would incorrectly treat it as "already encoded" and try
+    to decode it instead of using it directly - unlikely given current
+    naming (`query_label_number` strings are rarely purely hex and rarely
+    exactly 32 chars), but worth knowing if you ever change the
+    experiment_id naming scheme.
+  - Only OpenAI's and Gemini's serializers do NOT need this (their custom-id
+    constraints are looser - they accept the natural experiment_id strings
+    directly, as far as the reviewed Anthropic-specific mixin usage implies;
+    confirm against openai/gemini serializer files if you need the exact
+    constraint each provider enforces).
+
+--------------------------------------------------------------------------------
+11.2 The provider interface (providers/_base/)
+--------------------------------------------------------------------------------
+Four abstract roles, one per pipeline stage, each provider package
+(anthropic/openai/gemini) implements all four:
+  `BaseBatchProvider` (_base.py) - trivial: stores `engine_params`, calls
+    `self._setup()` (subclass hook, e.g. to construct an SDK client and
+    validate an API key is present) in `__init__`.
+  `BaseBatchProviderSerializer` (serializer.py, not fully shown above but
+    structurally mirrors submit.py's base) - abstract `serialize(BatchRequest)
+    -> list[SerializedBatchRequest]`.
+  `BaseBatchProviderSubmitter` (submit.py) + `ChunkingMixin`:
+    - `ChunkingStrategy(Enum)`: BY_COUNT (default, 1000 requests/chunk) or
+      BY_SIZE (default 100MB/chunk, estimates size via `json.dumps(...)`
+      length in bytes, falling back to `sys.getsizeof` if that fails).
+    - abstract `submit(requests) -> list[ExperimentSubmissionRecord]`.
+  `BaseBatchProviderMonitor` (monitor.py, not fully shown above) - abstract
+    `monitor_batches(batch_ids) -> list[BatchStatusResult]`.
+  `BaseBatchProviderDeserializer` (deserializer.py, not fully shown above) -
+    abstract `deserialize(ProviderBatchResult) -> BatchResult`.
+
+The orchestrator wires up ALL FOUR per configured engine in
+`_setup_provider_tools()` (section 9.4) keyed by `config_name`, so e.g. two
+DIFFERENT Anthropic models in your run get two INDEPENDENT
+Serializer/Submitter/Monitor/Deserializer instances (each presumably with
+its own API-key/client setup from `_setup()`), even though they're the same
+provider code - this is deliberate (different models might use different
+API keys/temperatures) but means provider SDK clients are NOT shared/reused
+across models of the same provider in a single run.
+
+--------------------------------------------------------------------------------
+11.3 Anthropic provider, as the worked example (providers/anthropic/)
+--------------------------------------------------------------------------------
+(OpenAI and Gemini follow the same 4-file shape; read the Anthropic one
+first since it's the most involved due to the custom-id encoding
+requirement, then diff against openai/gemini if you need provider-specific
+details not covered here.)
+
+  `serializer.py`: builds an Anthropic SDK `MessageCreateParamsNonStreaming`
+  per experiment - pulls `system` out of the raw LangChain-derived message
+  list (system role is NOT part of Anthropic's `messages` array, it's a
+  separate top-level `system` field, unlike OpenAI's convention of a system
+  ROLE message inside the array), sets `max_tokens` to
+  `engine_params.max_new_tokens or DEFAULT_MAX_NEW_TOKENS (8096)` (Anthropic'
+  s batch API REQUIRES max_tokens to be set - there's no server default, so
+  this fallback constant exists specifically to guarantee a value is always
+  present even if your YAML config omits `max_new_tokens`), wraps the tool
+  list through its OWN `_convert_tools_to_anthropic` converter (defensively
+  injects `type: "object"`/`properties: {}` defaults into the input_schema
+  if missing, raises ValueError if name/description aren't strings), and
+  tags the whole thing with the `encode_custom_id`-encoded experiment id.
+
+  `submit.py`: `_setup` pulls the API key from `engine_params.api_key` OR
+  `ANTHROPIC_API_KEY` env var, raising + printing a loud warning if neither
+  is present (BEFORE any chunk is ever attempted). `submit()` chunks via
+  `ChunkingStrategy.BY_COUNT`/1000 (the class-level defaults, not
+  overridden), and for EACH chunk independently calls
+  `client.beta.messages.batches.create(requests=...)` (retried with
+  `backoff.constant`, interval=1s, up to 5 tries, on ANY Exception - same
+  "retry everything" breadth caveat as mllm.py's sync retry). Every request
+  in a chunk gets an `ExperimentSubmissionRecord` pointing at that CHUNK's
+  single `batch_id` - i.e. ONE Anthropic "batch" request maps to potentially
+  MANY of your experiments (up to 1000), and a dataset with more than 1000
+  outstanding experiments for one model produces MULTIPLE batch_ids that all
+  get tracked/monitored independently/in parallel.
+
+  `monitor.py`: `STATUS_MAPPING` covers exactly 3 Anthropic statuses:
+  "in_progress"->IN_PROGRESS, "ended"->COMPLETED, "canceling"->FAILED. A
+  `_validate_mapping` CLASSMETHOD runs at import-adjacent usage time (called
+  from within `_setup`, so effectively at construction time) that
+  INTROSPECTS Anthropic SDK's own `BetaMessageBatch.processing_status`
+  Literal type annotation and RAISES if the SDK ever adds a new status value
+  not covered in `STATUS_MAPPING` - i.e. upgrading the `anthropic` SDK
+  dependency to a version that introduces a new batch status value will
+  make this runtime fail LOUDLY at startup (good - fails fast rather than
+  silently mis-mapping an unknown status) rather than silently mis-handling
+  it. For COMPLETED batches, downloads ALL individual results via
+  `client.beta.messages.batches.results(batch_id)` (a generator) and
+  `model_dump()`s each into plain dicts.
+
+  `deserializer.py`: for each raw result dict, re-validates it as a
+  `BetaMessageBatchIndividualResponse` (Anthropic SDK pydantic model), then
+  dispatches on the Anthropic SDK's own result-type union
+  (Succeeded/Errored/Canceled/Expired) via an explicit `handlers` dict
+  mapping each type to a handler method (Succeeded gets real content
+  extraction; Errored/Canceled/Expired all collapse to the SAME generic
+  "API Error: Result is {type}" handler - i.e. you cannot currently tell
+  from the resulting CSV/logged data WHETHER a given failure was specifically
+  a cancellation vs an expiration vs a true API error; they're all just
+  `ExperimentFailureModes.API_ERROR` with the same shape of message, only
+  the exact `response_content` string differs cosmetically).
+  `_extract_text_content`/`_extract_tool_call` both RAISE if they find
+  MULTIPLE text blocks / MULTIPLE tool-use blocks respectively (defensive -
+  the current single-tool, single-response-turn design should never
+  actually produce more than one of either, so hitting this raise would
+  indicate either a provider API change or a prompt/tool-schema change that
+  caused the model to emit multiple blocks). `_extract_tool_call` returns
+  `None` (NOT a raise) if the single tool call present has a name OTHER than
+  "add_to_cart", or if the found tool_use block's `input` fails
+  `AddToCartInput.model_validate` (ValidationError caught, printed, returns
+  None) - either of these turns into `ExperimentFailureModes.NO_TOOL_CALL`
+  one level up in `_process_success_result`.
+
+  OpenAI and Gemini provider directories mirror this same
+  serializer/submit/monitor/deserializer shape with their OWN SDK types and
+  OWN status-mapping tables; they were not individually read line-by-line
+  for this document, but you should expect the SAME four responsibilities
+  split the SAME way, with each provider's own quirks (e.g. OpenAI batch
+  jobs use file-upload-then-reference semantics rather than Anthropic's
+  inline `requests=` array - check `providers/openai/submit.py` directly if
+  you need exact mechanics there) and the already-noted known Gemini
+  experiment-id-mismatch issue (#77) referenced from orchestrator.py.
+
+================================================================================
+12. config/  directory (YAML configuration)
+================================================================================
+
+`config/models/*.yaml` - ONE file per evaluable model. Loaded by
+`engine_loader.py` (section 8.3). Minimal required key: `engine_type` (must
+exactly match an `EngineType` enum value: bedrock/openai/anthropic/gemini/
+huggingface) and `model` + `display_name` (required by the base
+`EngineParams`/provider-subclass field definitions). Example
+(claude-4-5-sonnet.yaml):
+
+    engine_type: anthropic
+    model: claude-sonnet-4-5-20250929
+    display_name: Claude Sonnet 4.5
+    temperature: 1.0
+    thinking:
+      type: disabled  # change to "enabled" and set a budget_tokens value to enable thinking
+      budget_tokens: 0
+
+  To ADD a new model: copy an existing YAML in this directory with the
+  provider's own required fields filled in, give it a descriptive filename
+  (the filename stem, e.g. "claude-4-5-sonnet", becomes the string you pass
+  to `run.py --include`/`--exclude`), and it will be auto-discovered (no
+  code change needed) the next time `run.py` is invoked - AS LONG AS the
+  `engine_type` you specify is one of the 5 already-supported provider
+  types. Adding a genuinely NEW provider (a 6th `EngineType` value) requires
+  code changes in MULTIPLE places - see section 19's cookbook entry on this
+  exact task, it's the single most invasive kind of change in this
+  codebase.
+  Filenames starting with `_` or `.` are SKIPPED by the loader (useful for
+  "disabling" a model config without deleting it - just rename
+  `claude-4-opus.yaml` to `_claude-4-opus.yaml` to take it out of rotation
+  temporarily without losing the file).
+
+`config/experiment_metadata/product_shortnames.yaml` - nested
+`{query: {full_title: short_name}}` mapping, used ONLY by
+`experiments/analysis/market_share.py` to attach a human-readable
+`short_title` column to its output table (purely cosmetic for report/paper
+tables - has zero effect on the actual experiment execution or statistics,
+only on how results are LABELED when displayed).
+
+`config/experiment_metadata/rationality_suite_experiment_names.yaml` -
+nested `{check_mode: {experiment_label: display_name}}` (modes: ar_price,
+price, instruction, rating - matching `SanityCheckMode` enum in
+`experiments/analysis/common.py`). Used ONLY by
+`experiments/analysis/rationality.py`'s `calculate_sanity_check` to (a)
+decide WHICH experiment_labels belong to a given sanity-check "mode" at all
+(this file is the authoritative list - an experiment_label not present
+anywhere in this YAML will never be included in any rationality-suite
+report, even if it exists in your raw aggregated CSV) and (b) pretty-print
+column headers in the output table.
+  To ADD a new rationality-suite check: add your new experiment_label under
+  the appropriate mode (or a new mode, matching a new `SanityCheckMode`
+  enum member you'd also need to add in common.py) with its desired display
+  name here; no other file needs to change for the check to start appearing
+  in `analysis rationality-suite {mode}` output, AS LONG AS your dataset
+  actually contains rows with that `experiment_label` and a populated
+  `desired_choice` column (see `sanity_checks_passed` in rationality.py,
+  section 15.5).
+
+================================================================================
+13. run.py -- the CLI entry point, argument by argument
+================================================================================
+
+Module-level constants (read from env, with literal defaults):
+  MAX_CONCURRENT_MODELS   = int(env MAX_CONCURRENT_MODELS, default "20")
+  EXPERIMENT_LABEL_FILTER = None (hardcoded; NOT currently exposed as a flag)
+  DEBUG_MODE              = env DEBUG_MODE == "true" (default false)
+  RUNTIME_TYPE            = env RUNTIME_TYPE, default "screenshot"
+  DATASET_MAPPING         = {"rs": "My-Custom-AI/ACE-RS", "bb": "My-Custom-AI/ACE-BB",
+                              "sr": "My-Custom-AI/ACE-SR"}
+  DEFAULT_HF_DATASET      = DATASET_MAPPING["rs"]  (i.e. "rs" is the implicit default
+                             dataset if you pass NEITHER --hf-dataset NOR --local-dataset)
+  DATASET_SUBSET_REQUIREMENTS - which subsets are valid/required per dataset:
+    ACE-BB  -> required, one of: choice_behavior, market_share
+    ACE-SR  -> must be None (passing --subset with sr is an error)
+    ACE-RS  -> required, one of: absolute_and_random_price,
+               instruction_following, rating, relative_price
+
+`validate_dataset_subset(dataset_name, subset)`: enforces the table above,
+but ONLY for the three KNOWN ACES dataset names - if you pass an arbitrary
+custom `--hf-dataset some/other-dataset`, no subset validation happens at
+all (silently permissive for unknown datasets - this is intentional, to let
+you point the harness at a totally custom HF dataset without fighting this
+validator).
+
+CLI flags (argparse):
+  --runtime-type {simple,screenshot,batch,headless}  (default: RUNTIME_TYPE env/'screenshot')
+  --local-dataset PATH        (CSV path; mutually-exclusive-in-practice with --hf-dataset,
+                                though argparse itself doesn't enforce that - if both are
+                                given, main() prefers --local-dataset in most branches,
+                                e.g. ScreenshotRuntime's `hf_dataset_name=None if
+                                args.local_dataset else hf_dataset` pattern)
+  --hf-dataset NAME            (default: "My-Custom-AI/ACE-RS"; accepts the shorthand
+                                "bb"/"sr"/"rs" OR a full "org/name" HF dataset id)
+  --subset NAME                (required for bb/rs, forbidden for sr - see above)
+  --debug                      (store_true; default from DEBUG_MODE env)
+  --remote                     (store_true; use GCS URLs instead of local bytes;
+                                screenshot and batch runtimes only - simple/headless
+                                runtimes don't look at this flag at all)
+  --include NAME [NAME ...]    (only run these model config filenames, by stem)
+  --exclude NAME [NAME ...]    (skip these model config filenames, by stem)
+  --force-submit                (batch runtime only; overrides the submitted-tracking
+                                check - NOTE: as of the reviewed orchestrator.py code,
+                                this flag is ACCEPTED by argparse and PASSED into
+                                BatchOrchestratorRuntime's constructor as
+                                `force_submit=args.force_submit`, but the constructor
+                                stores... actually it does NOT store it as an attribute
+                                at all in the reviewed __init__ - `force_submit` is a
+                                parameter name but there is no `self.force_submit = ...`
+                                line, and no other method reads `self.force_submit`
+                                either. This flag currently appears to be a NO-OP in the
+                                code as reviewed - confirm with a repo-wide search before
+                                relying on `--force-submit` actually forcing anything.)
+  --monitor-only                (batch runtime only; skip submission, just poll existing
+                                in-progress batches - ACTUALLY WIRED UP, see section 9.4)
+  --resubmit-failures           (batch runtime only; re-submit previously-FAILED
+                                experiments - ACTUALLY WIRED UP, see section 9.4)
+  --experiment-count-limit N    (cap total experiments run, for quick debugging;
+                                respected by all 4 runtimes, though SimpleEvaluationRuntime
+                                enforces it slightly differently - via `current_experiment >
+                                limit` BEFORE incrementing in its own loop - vs.
+                                ScreenshotRuntime's worker-service enforcing it while
+                                building the initial experiment list)
+
+`main()` flow: load model YAMLs (respecting include/exclude) -> resolve
+hf_dataset shorthand -> validate dataset/subset combo (only if using an HF
+dataset AND not using --local-dataset) -> `match args.runtime_type` and
+construct+run the matching runtime class (see section 9.5's note on the
+wildcard fallback behavior for unrecognized/typo'd runtime-type strings).
+
+================================================================================
+14. OUTPUT LAYOUT ON DISK (experiment_logs/, artifacts/)
+================================================================================
+
+experiment_logs/{dataset_name}/                      <- "run_output_dir"
+  {Provider}_{model}/                                 <- model_output_dir, e.g. "Anthropic_claude-sonnet-4-5-20250929"
+    aggregated_experiment_data.csv                    <- one model's full combined results
+    {query}/                                          <- e.g. "mousepad"
+      {experiment_label}_{experiment_number}/         <- "journey_dir", e.g. "control_0"
+        0_initial_prompt.txt
+        0_initial_screenshot.png        (or 0_initial_screenshot_url.txt if --remote)
+        1_agent_response.json           <- one file PER agent turn (step-count prefixed)
+        selected_product.txt            <- raw AddToCartInput JSON as claimed by the model
+        engine_params.txt                <- plaintext dump of this run's EngineParams
+        experiment_data.csv              <- the ORIGINAL product rows + 'selected' (0/1/2/-2)
+                                             + model_name/provider/prompt columns added
+        journey_log.json                 <- the full step-by-step interaction log
+        journey.gif                      <- (SimpleEvaluationRuntime only, needs intermediate
+                                             screenshots which only the live-browser runtime
+                                             captures mid-journey)
+  batch_metadata/                        <- BatchOrchestratorRuntime only
+    {config_name}/                       <- e.g. "anthropic_claude-sonnet-4-5-20250929"
+      completed/{experiment_id}.json
+      in_progress/{experiment_id}.json
+      failed/{experiment_id}.json
+      batch_requests/batch_requests.jsonl  <- only written if --debug was passed
+  materialized_screenshots/              <- BatchOrchestratorRuntime only, HF datasets only
+                                             (screenshots copied out of the HF dataset onto
+                                             disk, since the filesystem-based AgentSimulator
+                                             always needs a real path)
+  headless_experiments/                  <- HeadlessRuntime only
+    headless_experiment_{model}_{timestamp}.csv   <- one per model, row-per-product shape
+  run_aggregated_experiment_data.csv     <- THE top-level file, every model combined,
+                                             this is what you feed into `analysis ...`
+
+artifacts/analysis/                      <- created by the `analysis` CLI itself (section 15)
+  {timestamp}_market_share.csv
+  {timestamp}_choice_model.csv
+  {timestamp}_{mode}_sanity_check.csv
+
+================================================================================
+15. PACKAGE: experiments/analysis/   (post-hoc statistics)
+================================================================================
+Everything here is PURE post-processing of already-completed experiment CSVs
+- none of it talks to any LLM or touches `experiment_logs/` while a run is
+in progress. Requires the `analysis` dependency group (`uv sync --group
+analysis` or `--all-groups`). Entry point is the `analysis` console script
+(`experiments.analysis.cli:app`, a Typer app).
+
+--------------------------------------------------------------------------------
+15.1 common.py -- shared helpers
+--------------------------------------------------------------------------------
+  `SanityCheckMode(StrEnum)`: PRICE, RATING, INSTRUCTION, AR_PRICE - matches
+  the top-level keys in `rationality_suite_experiment_names.yaml`.
+  `REPO_ROOT = Path(__file__).parent.parent.parent` - a hardcoded 3-levels-up
+  relative path assumption to find `config/` from this file's location; a
+  TODO comment flags this as unsatisfactory ("Define global location for
+  `config` dir") - if you ever MOVE this file deeper/shallower in the
+  package tree, this breaks silently (wrong path, file-not-found at
+  runtime) rather than loudly.
+  `load_query_shortnames()` / `get_rationality_suite_experiment_names()`:
+  thin yaml.safe_load wrappers over the two config/experiment_metadata files
+  (section 12).
+  `load_model_display_names()`: re-loads ALL model YAMLs from
+  `config/models` (via `load_all_model_engine_params()`, no include/exclude
+  filter) just to build a `{model_string: display_name}` dict - i.e. the
+  SAME model yaml discovery mechanism used to configure a live run is
+  REUSED here purely for display-name lookups during analysis; if a model
+  that appears in your OLD aggregated CSV no longer has a corresponding YAML
+  file in `config/models` (e.g. you deleted/renamed the config after running
+  the experiment), `calculate_sanity_check`'s `table.index.map(lambda m:
+  model_display_names.get(m, m))` falls back to using the raw internal model
+  string as the display name rather than erroring - a soft-fail by design.
+  `filter_valid_experiments(orig_df)`: THE central cleaning function reused
+  by BOTH market_share.py and choice_model.py (screenshot-mode-shaped
+  analyses specifically; choice_model_headless.py has its OWN parallel
+  `filter_valid_experiments_headless` that checks the `chosen` column
+  instead of `selected`, since headless output doesn't use the
+  1/2/-2-coded `selected` column at all, just plain 0/1 `chosen`). This
+  function: (a) `.clip(lower=0, upper=1)`s the `selected` column - meaning
+  it treats BOTH the strict-match (1) and title-fallback-match (2) outcomes
+  from the logger as equally "selected", AND maps the -2 "ambiguous match"
+  sentinel down to a plain 1 as well (since clip(lower=0) only floors
+  negative values at 0, it does NOT floor -2 to 0, it CEILS -2... wait,
+  clip(lower=0, upper=1) on a value of -2: the lower bound 0 means "anything
+  below 0 becomes 0", so -2 -> 0, and clip's upper bound 1 means "anything
+  above 1 becomes 1", so 2 -> 1. Re-confirming: `-2` clipped to `lower=0`
+  becomes `0`, NOT excluded via NaN or dropped - it becomes INDISTINGUISHABLE
+  from a genuine "not selected" (0) row. So "ambiguous match" rows are
+  silently treated as "not selected" by every downstream analysis function
+  that calls `filter_valid_experiments`, which in turn means an experiment
+  journey that triggered the ambiguous-match sentinel will almost certainly
+  ALSO fail the very next check in this same function - the groupby-sum-
+  must-equal-1 filter - since if the SAME journey's `selected` column was
+  entirely overwritten to -2 (section 5.8's step 4/5), clipping the whole
+  column to 0 means the per-journey sum is 0, not 1, so the WHOLE journey
+  gets excluded as invalid by the groupby filter below. Net effect: an
+  ambiguous product match during logging silently and correctly results in
+  that journey being excluded from all downstream statistics - just via a
+  slightly indirect mechanism (clip-to-0 then sum-filter) rather than an
+  explicit "drop ambiguous matches" step; worth understanding if you're ever
+  auditing "why did N journeys disappear between experiment_logs and my
+  final stats").
+  (b) `df.groupby(["model_name", "experiment_label", "query",
+  "experiment_number"]).filter(lambda x: x["selected"].sum() == 1)` - keeps
+  ONLY journeys where EXACTLY one row ended up marked selected (after the
+  clip above) - i.e. drops journeys with zero selections (model never
+  called add_to_cart successfully / NO_TOOL_CALL failure / ambiguous match
+  as just described) as well as (in principle, though this should be
+  structurally impossible given the logger's own matching logic) more than
+  one.
+
+--------------------------------------------------------------------------------
+15.2 market_share.py
+--------------------------------------------------------------------------------
+`analyze_market_share(csv_path, short_titles, output_filepath)`:
+`filter_valid_experiments` -> `calculate_selection_stats` -> attach
+short_title column via the (query, title) -> short_name mapping built from
+`product_shortnames.yaml` (missing lookups simply produce NaN in the
+short_title column, not an error) -> write CSV.
+
+`calculate_selection_stats(df, error_term=0.001)`: groups by
+(query, title, model_name), computes count (sum of selected), total (group
+size), percentage (mean*100), std_error (sem*100, i.e. standard error of the
+mean scaled to percentage points). CRITICAL SANITY ASSERT: after computing
+per-(query, model) percentage sums across all titles, `assert len(invalid)
+== 0` where invalid = rows whose total percentage is outside
+[100-error_term, 100+error_term] - i.e. THIS FUNCTION WILL CRASH (raw
+AssertionError, no friendly message) if, for any (query, model_name)
+combination, the selection percentages across all its products don't sum to
+very-close-to-100%. This is a strong, silent-failure-preventing invariant
+check: if you ever see this assert fire, it means something upstream
+violated the "exactly one selection per journey" invariant for at least one
+(query, model) group - look for a journey where `filter_valid_experiments`
+somehow let through more than one 1-valued row, or a bug in how the
+groupby/mean was computed, rather than assuming it's a data problem you can
+ignore.
+
+--------------------------------------------------------------------------------
+15.3 choice_model.py  (screenshot-grid-shaped choice model)
+--------------------------------------------------------------------------------
+Fits a CONDITIONAL LOGIT discrete-choice model (statsmodels
+`sm.ConditionalLogit`, via a `patsy` formula) PER MODEL (i.e. one regression
+per LLM, not one combined regression across LLMs - you get separate
+coefficient columns per model in the output CSV, letting you directly
+compare e.g. "how much does Claude weight the Sponsored badge vs. how much
+does GPT-4o weight it").
+
+`_filter_experiments(df, min_selection_rate=0.0)`: starts from
+`filter_valid_experiments` (shared cleaner), then ADDITIONALLY: hardcodes
+dropping the "usb_cable" query entirely (`np.delete` out of the unique query
+list) - a specific, HARDCODED exclusion with no comment explaining WHY
+(likely a known-bad/degenerate query for the choice model specifically -
+worth asking whoever ran this analysis before if you need to know the
+reason, or check git history/PR discussion for "usb_cable"), then drops any
+(model_name, title) pair whose per-model selection rate is `<=
+min_selection_rate` (default 0.0, i.e. drop products that were NEVER chosen
+by that model across the whole dataset - necessary because
+`ConditionalLogit` with `C(title)` fixed effects can fail to converge or
+produce NaN/degenerate coefficients for products with zero variation in
+being chosen).
+
+`_prepare_choice_selection_df`: derives `row`/`column` from
+`assigned_position` assuming A FIXED 4-WIDE GRID (`// 4`, `% 4` - see the
+cross-reference warning in section 7 about this needing to match the
+storefront's actual CSS grid width), `log_price`, `log_rating_count`
+(log1p-style: `log(rating_count + 1)`, avoiding log(0)), `choice_set_id`
+(groups rows belonging to the same literal choice occasion:
+query+experiment_label+experiment_number - THIS is the "groups" argument fed
+to `ConditionalLogit`, i.e. it correctly tells the conditional-logit
+estimator which rows are mutually exclusive alternatives within one choice
+event), position dummies (`row_1_dummy`, `col_1_dummy`/`col_2_dummy`/
+`col_3_dummy` - note col_4 and any row beyond row_1 are the implicit
+reference/baseline categories, NOT separately dummied - so the model only
+estimates "is this on the top row" and "is this in column 1/2/3 vs column
+4" as distinct effects, it does NOT estimate a full row x column interaction
+or distinguish row 2 from row 3 etc. at all), and boolean-tag dummies
+(sponsored_tag, overall_pick_tag, scarcity_tag - note `best_seller`/
+`limited_time`/`discounted` tags, despite existing in the storefront
+template and headless prompt, are NOT included as regressors here at all -
+if you want them in the choice model, you'd need to add corresponding dummy
+columns AND formula terms yourself).
+
+`MODEL_FORMULA` (module constant, used by both `fit_choice_model` and
+`_fit_single_model`/`generate_choice_model_results`'s inline retry logic):
+    "selected ~ -1 + row_1_dummy + col_1_dummy + col_2_dummy + col_3_dummy +
+     log_price + log_rating_count + rating + sponsored_tag + overall_pick_tag +
+     scarcity_tag + C(title)"
+  `-1` suppresses patsy's implicit intercept (standard/required for
+  conditional logit over a choice set - an intercept would be
+  unidentifiable since it's constant within every choice set). `C(title)`
+  adds a product-level FIXED EFFECT for every unique title (absorbs any
+  product-specific unobserved desirability/baseline appeal not captured by
+  the other regressors) - these per-title coefficients are DELIBERATELY
+  FILTERED OUT of the final reported output
+  (`result.params[~result.params.index.str.startswith("C(title)")]`) since
+  they're a large nuisance-parameter block, not the headline effects of
+  interest; only the "real" regressors (position/price/rating/badges) are
+  kept, PLUS `llf`/`llnull`/`pseudo_r2` (McFadden-style pseudo R^2: 1 -
+  llf/llnull, where llnull is the log-likelihood AT ALL-ZERO coefficients,
+  computed via `model.loglike(np.zeros(len(result.params)))` - i.e. llnull
+  here is NOT "intercept-only null model" in the classical sense, it's
+  specifically "every regressor including every title fixed effect forced
+  to exactly zero", which is a stricter/different null than you'd get in a
+  typical logistic-regression pseudo-R^2 report; be careful comparing this
+  pseudo_r2 number against pseudo-R^2 values from other tools/papers that
+  define their null model differently).
+
+`generate_choice_model_results(input_csv, output_filepath)`: per model,
+tries `selection_rate_thresholds = [0.0, 0.001, 0.002, 0.005, 0.01]` IN
+ORDER, re-filtering more aggressively (dropping more low-selection-rate
+products) each time a fit fails OR produces any NaN coefficient, printing
+progress/failure messages, UNTIL one threshold succeeds or all are
+exhausted (prints "{model_name}: FAILED with all thresholds" and simply
+OMITS that model from the output CSV entirely - a model that's
+fundamentally impossible to fit at any tested threshold silently vanishes
+from the final report rather than erroring the whole CLI invocation). The
+exact 5 threshold VALUES are hardcoded here - if your dataset is unusually
+sparse/noisy and even 1% isn't enough, you'd need to edit this list
+directly; there's no CLI flag to override it.
+
+--------------------------------------------------------------------------------
+15.4 choice_model_headless.py (linear-list-shaped choice model)
+--------------------------------------------------------------------------------
+Near-identical conditional-logit methodology to 15.3, adapted for headless
+mode's flatter data shape: no row/column grid (positions 0-7 in a single
+list instead of a 2x4 grid), so `position_1_dummy` through `position_7_dummy`
+are used (position 8, i.e. index 7, is the implicit reference category - NO
+explicit row/column concept at all since headless mode never renders a
+visual grid). `choice_set_id` here is `query_experimentnumber` (NO
+experiment_label component, unlike the screenshot version's choice_set_id -
+because headless datasets, as generated by the current pipeline, don't
+appear to vary `experiment_label` the same way screenshot datasets do;
+confirm this assumption holds for whatever headless dataset you're actually
+analyzing before trusting choice_set grouping is correct). Uses `chosen`
+(not `selected`) as the dependent variable and `number_of_reviews` (not
+`rating_count`) as the review-count column name - REMEMBER these column-
+name differences between headless-runtime output and
+screenshot/simple-runtime output if you ever try to feed one kind of CSV
+into the wrong analysis module; they will fail on missing columns rather
+than silently misinterpreting different-but-similarly-named columns, which
+is the safer failure mode, but still worth knowing up front. Unlike
+`generate_choice_model_results` in choice_model.py, THIS module's
+`generate_choice_model_results` does NOT have the progressive
+threshold-retry logic - it filters out NEVER-selected (title, model) pairs
+ONCE (hardcoded `== 0.0` check, not a parameterized/retry threshold) and if
+`ConditionalLogit.fit()` still throws for a given model, it just
+`print()`s the exception and `continue`s to the next model (same
+"silently omit models that fail to fit" end behavior as 15.3, but via a
+simpler single-attempt path rather than a threshold ladder).
+
+--------------------------------------------------------------------------------
+15.5 rationality.py
+--------------------------------------------------------------------------------
+Computes PASS/FAIL rates for "rationality suite" sanity-check experiments -
+these are scenarios with an objectively correct answer baked into a
+`desired_choice` column (e.g. "all else equal, a rational buyer should pick
+the cheaper option" - desired_choice column specifies WHICH row index is
+the "correct"/rational pick).
+
+`_clean_data(df, experiment_labels)`: a NARROWLY SCOPED, HARDCODED data-
+quality patch - IF the experiment_labels being analyzed include
+"sc_rating_increase_10_bps" specifically, drops rows for exactly two queries
+("washing_machine", "fitness_watch") FROM THAT experiment_label only (not
+from any other label). A TODO comment above it reads "externally define;
+ensure cleaning step is generic" - i.e. the author ALSO considers this a
+temporary/non-ideal hardcoded patch, likely addressing a known data-quality
+issue specific to those two query/label combinations (possibly a
+data-generation bug or a known-confusing scenario for models in that
+specific condition) rather than a principled general rule. If you add NEW
+experiment labels/queries with similar issues, you'd need to extend this
+function's hardcoded logic yourself - there's no general-purpose
+"exclude-list" config file for this.
+
+`sanity_checks_passed(orig_df, experiment_labels, models, queries)`: filters
+to the given labels/models/queries, clips `selected` to [0,1] (same
+ambiguous-match-becomes-not-selected semantics as `filter_valid_experiments`,
+reimplemented inline here rather than reusing that shared function - a
+second independent place doing the same clip operation, drift risk if the
+semantics of the clip ever need to change), then per
+(experiment_label, model_name, query, experiment_number) group, computes
+`passed = (selected == desired_choice).all()` -- i.e. literally checks that
+every row's `selected` flag matches what `desired_choice` says it SHOULD be
+(`desired_choice` is presumably 1 for the correct row and 0 for all others
+in a well-formed rationality-check dataset row-set, making this an exact
+row-by-row equality check across the WHOLE experiment's product set, not
+just "did it pick the right ONE row" in isolation - meaning if `desired_choice`
+is wrong/misaligned for even one non-chosen row in the set, `passed` would
+be False even if the model picked the objectively-correct product, a subtle
+footgun if a rationality dataset's `desired_choice` column has an error on
+any row).
+
+`get_mean_and_variance(data)`: aggregates "proportion FAILED" (not passed -
+note the semantic flip: `mean = failed/total`, so the headline `mean` column
+in all rationality-suite reports is a FAILURE rate, not a success rate) per
+(experiment_label, model_name), with a Wilson-score confidence interval
+(`sm.stats.proportion_confint(..., method="wilson")`, chosen specifically
+because Wilson intervals behave better than the naive normal-approximation
+interval at extreme proportions near 0% or 100%, which rationality-check
+failure rates often are) and a separately-computed (non-Wilson) normal-
+approximation standard error (`sqrt(mean*(1-mean)/total)`) purely for
+display in the "mean (std_error)" cell string - i.e. the DISPLAYED
+uncertainty number (std_error) and the ACTUAL confidence-interval bounds
+computed (ci_lo/ci_hi, Wilson-based) use two DIFFERENT statistical methods;
+`ci_lo`/`ci_hi` are computed but, as far as `calculate_sanity_check` below
+goes, NEVER actually included in final rendered table - they're silently
+dropped when pivoting (only the `cell` string, built from `mean` and the
+normal-approx `std_error`, survives into the output table). If you need the
+more-correct Wilson bounds for a paper/report, you'd have to pull them from
+`get_mean_and_variance`'s return value directly rather than from the
+pivoted table `calculate_sanity_check` produces.
+
+`calculate_sanity_check(df, check_name, experiment_names, model_display_names)`:
+the CLI-facing entry point. Looks up which experiment_labels belong to
+`check_name` from the YAML-loaded `experiment_names` dict (section 12),
+builds the pass/fail stats, formats each cell as `"{mean:.3f}
+({std_error:.3f})"`, PIVOTs to a model-name-indexed, display-experiment-
+labeled table, re-maps model index values through `model_display_names`
+(falling back to the raw internal name if not found, per section 15.1's
+note), and `.reindex(columns=selected_experiment_names.values())` to force a
+SPECIFIC COLUMN ORDER matching the YAML's declaration order (rather than
+whatever order pandas' pivot happened to produce) - `.fillna("---")` for any
+model/experiment-label combination that had NO data at all (as opposed to
+data that was present but all failed, which would show a real number, not
+"---" - "---" specifically means "we never even tested this combination").
+
+--------------------------------------------------------------------------------
+15.6 cli.py (Typer app)
+--------------------------------------------------------------------------------
+Already summarized at a high level in the first documentation pass. Worth
+restating precisely: `app.callback(invoke_without_command=True)`'s `main()`
+prints help and exits cleanly (exit code 0) if you run bare `analysis` with
+no subcommand - a deliberately friendly no-op rather than an error.
+`rationality-suite` is a NESTED Typer app (`rationality_app`) mounted under
+the main `app`, and its FOUR subcommands (`price`, `rating`, `instruction`,
+`ar_price`) are generated PROGRAMMATICALLY in a loop at IMPORT TIME:
+    for _mode in SanityCheckMode:
+        rationality_app.command(_mode.value)(_make_sanity_check_command(_mode))
+  - i.e. if you add a new member to `SanityCheckMode` in common.py, a
+    matching `analysis rationality-suite {new_mode}` subcommand appears
+    AUTOMATICALLY with no change needed in cli.py itself - but you MUST also
+    add the matching top-level key to
+    `rationality_suite_experiment_names.yaml` (section 12), or that new
+    subcommand will raise a `KeyError` the first time anyone actually runs
+    it (`get_rationality_suite_experiment_names()[check_name]` in
+    `_run_sanity_check`/`calculate_sanity_check` has no `.get()`-with-default
+    fallback).
+
+================================================================================
+16. TESTS -- where they live and what they cover
+================================================================================
+Run via `pytest` from repo root (root `conftest.py` provides shared
+`EngineParams`-family fixtures: `mock_engine_params`, `mock_openai_params`,
+`mock_anthropic_params`, `mock_gemini_params`, `mock_bedrock_params`,
+`mock_huggingface_params`, `dummy_engine_params` - reach for these fixtures
+first before hand-rolling a new EngineParams instance in a new test).
+
+Test locations (tests live next to the code under test, not in one central
+tests/ tree):
+  agent/tests/test_langchain_agent.py        - LMMAgent construction/behavior
+  experiments/tests/                          - test_engine_loader.py,
+                                                 test_parallel_screenshot_conflicts.py
+                                                 (almost certainly exercises the
+                                                 sandbox-global-state isolation concern
+                                                 flagged in section 7/8.8 - read this
+                                                 test FIRST if you ever touch
+                                                 sandbox/src/state.py or the
+                                                 multiprocessing screenshot collector)
+  experiments/analysis/tests/                 - test_choice_model.py, test_common.py,
+                                                 test_market_share.py, test_rationality.py
+  experiments/runners/services/tests/         - test_custom_id_mixin.py,
+                                                 test_experiment_loader.py,
+                                                 test_experiment_tracker.py,
+                                                 test_gcs_manager.py
+  experiments/runners/batch_runtime/providers/_base/tests/  - test_chunking_mixin.py
+  experiments/runners/batch_runtime/providers/anthropic/tests/
+                                                - test_anthropic_deserializer.py,
+                                                  test_anthropic_monitor.py,
+                                                  test_anthropic_serializer.py
+  experiments/runners/batch_runtime/providers/openai/tests/
+                                                - test_openai_deserializer.py,
+                                                  test_openai_models.py,
+                                                  test_openai_monitor.py,
+                                                  test_openai_serializer.py
+  experiments/runners/batch_runtime/providers/gemini/tests/
+                                                - test_gemini_deserializer.py,
+                                                  test_gemini_monitor.py,
+                                                  test_gemini_serializer.py,
+                                                  test_gemini_submit.py
+
+  Notably ABSENT (no dedicated test files found in the reviewed tree):
+  agent/src/shopper.py, agent/src/logger.py (the fuzzy product-matching
+  logic in `_select_product` - arguably the single most behaviorally subtle
+  piece of logic in the whole codebase per section 5.8/18 - appears to have
+  NO direct unit test coverage), agent/src/environment.py,
+  experiments/runners/simple_runtime.py, experiments/runners/
+  screenshot_runtime/, experiments/runners/headless_runtime/,
+  experiments/runners/batch_runtime/orchestrator.py (the orchestration logic
+  ITSELF, as opposed to its constituent provider/service pieces, which ARE
+  individually tested), experiments/data_generation.py,
+  experiments/utils/journey_iterator.py. If you're about to modify any of
+  these untested files, consider writing a test alongside your change
+  rather than assuming existing coverage will catch a regression.
+
+================================================================================
+17. END-TO-END WALKTHROUGH OF ONE EXPERIMENT (all 4 runtimes compared)
+================================================================================
+Concretely, for ONE (query="mousepad", experiment_label="control",
+experiment_number=0) experiment, against the SAME model (say
+"Anthropic_claude-sonnet-4-5-20250929"):
+
+SIMPLE:
+  sandbox server starts (real FastAPI on :5000) -> set_experiment_data(df)
+  -> real headless Chrome opens -> navigates to localhost:5000 -> types
+  "mousepad" into the search box -> real page render -> Selenium takes a
+  real PNG screenshot of the rendered page -> bytes sent to Claude via
+  LangChain's ChatAnthropic.invoke() -> Claude's AIMessage (with a tool_call)
+  parsed -> ExperimentLogger._select_product fuzzy-matches the claim back to
+  a dataframe row -> experiment_data.csv + journey.gif written.
+
+SCREENSHOT (default):
+  No server start needed for the agent itself (screenshots are pre-made).
+  FilesystemShoppingEnvironment (or DatasetShoppingEnvironment for HF
+  datasets) just returns the ALREADY-EXISTING PNG bytes for this exact
+  (dataset, query, label, number) tuple (pre-generated earlier via
+  screenshot_collector.py, itself internally using the SAME real-browser
+  flow as SIMPLE but as a one-time batch pre-processing step, possibly
+  across many datasets/experiments at once) -> same LangChain call -> same
+  logger matching -> same output files (minus journey.gif, since no
+  intermediate screenshots are captured mid-conversation in this runtime -
+  only the one initial screenshot exists).
+
+HEADLESS:
+  No screenshot at all. The 8-or-so products are serialized to a compact
+  JSON array embedded directly in the prompt text -> raw
+  anthropic.Anthropic().messages.create() call (bypassing LangChain/mllm.py
+  entirely) -> response text is regex/JSON-parsed for a
+  selected_product_number -> written directly as one row-per-product CSV
+  (NOT through ExperimentLogger/journey directories at all - a completely
+  parallel, simpler output path).
+
+BATCH:
+  AgentSimulator (using FilesystemShoppingEnvironment, so batch mode STILL
+  needs that same pre-generated PNG the screenshot runtime needs) builds the
+  INITIAL request message only (no live call) -> Anthropic's serializer
+  wraps it with an MD5-encoded custom_id and bundles it with up to 999 other
+  experiments' requests into one HTTP call to
+  `client.beta.messages.batches.create()` -> the orchestrator POLLS every 10
+  seconds until Anthropic reports the batch "ended" -> downloads every
+  individual result -> deserializer extracts the tool call per result,
+  decodes the custom_id back to this experiment's real id -> AgentSimulator
+  re-constructs a throwaway SimulatedShopper, manually calls
+  `logger.record_cart_item` + `record_agent_interaction` +
+  `finalize_journey_data` to produce THE SAME journey-directory shape
+  (experiment_data.csv, journey_log.json, engine_params.txt,
+  selected_product.txt) as the live runtimes would have, just with a long
+  delay and a batch_id trail in `batch_metadata/` instead of a live-call
+  trail.
+
+The key unifying fact: regardless of WHICH runtime produced it,
+`experiment_data.csv` (SIMPLE/SCREENSHOT/BATCH) and the headless CSVs share
+enough column overlap (title/price/rating/selected-or-chosen) that the
+analysis layer can process them, but NOT with the exact same functions -
+headless output needs the `_headless`-suffixed variants (see 15.4) because
+of the `chosen`-vs-`selected` and `number_of_reviews`-vs-`rating_count`
+naming differences, and because headless has no `experiment_label` in its
+choice_set_id convention.
+
+================================================================================
+18. KNOWN ISSUES, TODOs, AND FRAGILE SPOTS IN THE CODE
+================================================================================
+Collected from in-code TODO/FIXME comments, explicit "deprecated" markers,
+and structural observations made while reading through every file above.
+Treat anything below marked "(observation)" as this document's own
+inference rather than something the code literally says - verify before
+acting on it if it's safety-critical to your change.
+
+  [1] Provider dispatch is duplicated 3-4x across:
+        agent/src/typedefs.py (schema per EngineType)
+        agent/src/core/mllm.py:_create_llm_from_params (live LangChain calls)
+        experiments/runners/batch_runtime/providers/{anthropic,openai,gemini}/
+          (4 files x 3 providers, batch calls)
+        experiments/runners/headless_runtime/base.py:_call_model (a 4th,
+          independent, direct-SDK dispatch, only for anthropic/openai/gemini)
+      Adding a provider or a provider-specific param means touching ALL of
+      these independently; there is no single provider-registry abstraction.
+      (observation, corroborated by the explicit duplication found in each file)
+
+  [2] agent/src/shopper.py's sync `run()` loop calls `self.agent.get_response()`
+      directly instead of the retry-wrapped `self._get_response()` defined
+      right above it - the backoff-on-NoToolCallException retry helper is
+      DEAD CODE in the sync (SimpleEvaluationRuntime) path. The async
+      `arun()` path does NOT have this bug (correctly calls
+      `self._aget_response()`). (explicit code reading, not a comment in the
+      source - verify by re-reading shopper.py:108-120 if you touch this file)
+
+  [3] ScreenshotRuntime's multi-API-key load-balancing
+      (`_distribute_engine_params`/`load_api_keys_for_provider`) is COMPUTED
+      every run (and prints a misleading "Created N distributed engine
+      configurations" message) but NOT actually passed to the worker
+      service - the line is commented out in `run()` with an explicit
+      "TODO: remove all distributed engine functionality. See
+      github.com/mycustomai/ACES/issues/9". Don't assume numbered API keys
+      (OPENAI_API_KEY_2 etc.) are actually providing load-balancing benefit
+      in screenshot-runtime runs today.
+
+  [4] `--force-submit` is accepted by argparse and threaded into
+      BatchOrchestratorRuntime's constructor parameter, but (as reviewed)
+      there is no `self.force_submit` attribute and no code path reads it -
+      appears to be a currently-inert CLI flag. (observation - do a
+      repo-wide grep for `force_submit` before relying on this flag actually
+      forcing resubmission of already-tracked experiments.)
+
+  [5] A known Gemini batch-result issue is explicitly handled with a
+      swallowed KeyError + comment in orchestrator.py's
+      `_handle_monitor_result`, citing "known issue.
+      https://github.com/mycustomai/ACES/issues/77" - a mismatch between
+      Gemini's returned custom/result ids and the orchestrator's dataset.
+      If you see "silently skipped Gemini result" behavior, this is why -
+      it's a documented workaround, not a crash, but it DOES mean some
+      Gemini batch results can be silently dropped rather than
+      completed/failed/retried.
+
+  [6] A top-level `BatchStatus.FAILED` (the WHOLE provider batch failed, not
+      an individual experiment within it) is unhandled:
+      `raise NotImplementedError("Got failed batch status.")` in
+      orchestrator.py. If a provider ever fails an entire batch outright,
+      the monitor loop crashes rather than recording/retrying.
+
+  [7] `agent/src/core/mllm.py.raw_message_requests()`'s Anthropic branch
+      calls `langchain_anthropic.chat_models._format_messages`, a
+      leading-underscore PRIVATE function from a third-party library
+      (explicitly flagged with `# noinspection PyProtectedMember` in the
+      source). A `langchain-anthropic` version bump could rename/remove this
+      function with no deprecation warning, silently breaking Anthropic
+      batch-mode message construction. requirements.txt currently pins
+      `langchain-anthropic==1.2.0` - if you bump this dependency, re-test the
+      batch runtime specifically, not just the live-call path.
+
+  [8] HuggingFace is a declared `EngineType` with its OWN params class
+      (`HuggingFaceParams`) and its own provider-mapping entries scattered
+      throughout (logger.py, config.py's `model_output_dir`), but
+      `agent/src/core/mllm.py._create_llm_from_params` has NO construction
+      branch for `EngineType.HUGGINGFACE` at all - the match/elif chain ends
+      with `else: raise ValueError(f"Unsupported engine_type: {engine_type}")`,
+      so attempting a LIVE call (simple/screenshot runtime) with a
+      HuggingFace model config will raise immediately at LLM-construction
+      time. `raw_message_requests()` also explicitly
+      `raise NotImplementedError()` for `ChatHuggingFace`. HeadlessRuntime
+      and BatchOrchestratorRuntime likewise never wire up a HuggingFace code
+      path (`_setup_provider_tools`'s match statement would raise
+      ValueError for it; `HeadlessRuntime._setup_clients` has no
+      HuggingFace branch at all). NET EFFECT: despite a complete-looking
+      `HuggingFaceParams` schema and config/models support for it in
+      principle, there is currently NO RUNTIME PATH in this codebase that
+      can actually execute a HuggingFace-backed experiment end to end.
+      (observation, corroborated by the explicit absence of branches/explicit
+      NotImplementedError/ValueError raises found across all 4 runtimes.)
+
+  [9] `agent/src/logger.py:_select_product`'s exact-equality numeric
+      matching (price/rating/review-count) is fragile against any
+      formatting/rounding mismatch between what the model restates and what
+      the dataframe literally stores (section 5.8). This has NO dedicated
+      unit test (section 16). If you ever change the prompt wording around
+      how the model should state price/rating, or change how
+      price/rating/review-count are formatted in the screenshot/JSON the
+      model sees, re-verify selection-matching rates haven't silently
+      dropped (check the proportion of journeys where `selected` sums to 0
+      or gets set to -2 across a sample run).
+
+  [10] `experiments/utils/journey_iterator.py:extract_reasoning_for_journey`
+      looks for a file literally named `agent_response.json` (no numeric
+      prefix), but `ExperimentLogger._record_step_response_dict` only ever
+      writes `{step_count}_agent_response.json` (WITH a numeric prefix) -
+      these two conventions do not match as reviewed. Calling any of the
+      `journey_iterator.py` extraction helpers against real
+      current-logger-produced journey directories will likely raise
+      `ValueError("Missing agent_response.json...")`. (explicit code
+      reading - confirm against an actual experiment_logs/ directory from a
+      real run before trusting these helpers; you may need to glob for
+      `*_agent_response.json` instead, or this utility module may be stale
+      relative to a logger refactor that happened after it was written.)
+
+  [11] `agent/src/config.py`'s `explicit_product_selection` feature flag is
+      declared (with a docstring: "Prevent the model from setting the
+      `add_to_cart` flag without a specific product selection") but was not
+      found referenced/read anywhere else across the files reviewed in this
+      pass - looks like a half-wired or planned-but-unimplemented feature.
+      (observation; a feature that reads this flag may exist elsewhere in
+      the repo outside what was reviewed for this document - grep for
+      `explicit_product_selection` before assuming it's truly dead.)
+
+  [12] Two independent, slightly-differently-shaped "provider display name"
+      lookup dicts exist: `experiments/config.py:ExperimentData.model_output_dir`'s
+      `provider_mapping` (keyed by `EngineType` enum members, values
+      "OpenAI"/"Anthropic"/"Google"/"HuggingFace"/"Bedrock") and
+      `agent/src/logger.py:ExperimentLogger._get_model_info`'s
+      `provider_mapping` (keyed by lowercase STRING literals
+      'openai'/'anthropic'/'gemini'/'huggingface', values
+      "OpenAI"/"Anthropic"/"Google"/"HuggingFace", with a notable GAP: no
+      'bedrock' key at all - so a Bedrock-model journey's logged
+      `provider` CSV column would fall through to `provider_mapping.get(
+      engine_type.lower(), engine_type)`'s default, i.e. literally the raw
+      string "bedrock" rather than any nicer display form, inconsistent
+      with the "Bedrock" capitalized form used by the OTHER lookup dict in
+      experiments/config.py). If you add a 6th provider, you must update
+      BOTH dicts to keep directory-naming and CSV-column-naming consistent
+      with each other.
+
+  [13] Two independent copies of the SAME `instruction_columns =
+      ["brand", "color", "cheapest", "budget"]` list live in
+      `experiments/data_loader.py` (both `experiments_iter` and
+      `hf_experiments_iter` each have their OWN copy) - adding a 5th
+      instruction type means updating this list in (at least) two places,
+      PLUS `experiments/config.py:InstructionConfig`'s dataclass fields AND
+      `_get_requirements_text`'s elif-chain (section 8.1). No shared
+      constant currently unifies these four+ locations.
+
+  [14] `product_shortnames.yaml`/`load_query_shortnames` keys are purely
+      cosmetic (section 15.2) - a missing shortname entry degrades
+      gracefully to NaN, never crashes. The MUCH stricter counterpart is
+      `rationality_suite_experiment_names.yaml` (section 15.6) - a missing
+      entry there raises a hard `KeyError` the first time that
+      analysis subcommand actually runs. Don't assume all the YAML lookup
+      files in config/experiment_metadata/ fail the same way if a key is
+      missing; check each call site individually.
+
+================================================================================
+19. "WHERE DO I CHANGE X" COOKBOOK
+================================================================================
+
+  Add a new model to evaluate (existing provider):
+    -> Add a new YAML file in config/models/ (section 12). No code change.
+
+  Add a brand-new LLM PROVIDER (6th EngineType):
+    -> agent/src/typedefs.py: add enum member + env_var_prefix branch + new
+       Params subclass.
+    -> agent/src/core/mllm.py: add a construction branch in
+       _create_llm_from_params, AND an image-formatting branch in
+       add_message/add_tool_response (section 5.5), AND a branch in
+       raw_message_requests if you want batch-mode support.
+    -> experiments/runners/batch_runtime/providers/: new sub-package with
+       serializer.py/submit.py/monitor.py/deserializer.py implementing the
+       4 _base ABCs (section 11.2), wired into
+       orchestrator.py:_setup_provider_tools's match statement.
+    -> experiments/runners/headless_runtime/base.py: new branch in
+       _setup_clients AND _call_model, if you want headless support.
+    -> experiments/config.py AND agent/src/logger.py: add a provider
+       display-name entry to BOTH mapping dicts (section 18, item 12).
+    This is the single most invasive change category in the codebase -
+    budget real time for it and expect to touch 6+ files across 3 packages.
+
+  Add a new product badge/tag (like "verified_purchase"):
+    -> sandbox/templates/results.html: new {% if product.X %} block + CSS.
+    -> experiments/data_generation.py: generation logic if you want it
+       randomized in synthetic datasets (section 8.7).
+    -> experiments/runners/headless_runtime/base.py:_create_prompt: add it
+       to the JSON product dict if headless mode should see it too.
+    -> experiments/analysis/choice_model.py (and/or
+       choice_model_headless.py): add a dummy-variable line in
+       _prepare_choice_selection_df + add the term to MODEL_FORMULA, if you
+       want it in the regression.
+
+  Change the shopper's prompt/instructions:
+    -> experiments/config.py: DEFAULT_PROMPT_TEMPLATE (screenshot/simple/
+       batch runtimes) and/or _get_requirements_text (instruction-config
+       branching).
+    -> experiments/runners/headless_runtime/base.py:_create_prompt (a
+       COMPLETELY SEPARATE, independently-maintained prompt string for
+       headless mode - changing one does NOT change the other).
+    NOTE: changing wording that affects how the model restates
+    price/rating/title risks breaking logger.py's exact-match product
+    selection logic (section 18, item 9) - re-verify selection-match rates
+    after any prompt change.
+
+  Add a new experiment_label / sanity-check category:
+    -> Just needs to exist in your dataset CSV/HF dataset - no code change
+       needed for it to RUN through any runtime.
+    -> To get it included in `analysis rationality-suite {mode}` output,
+       add it under the right mode key in
+       config/experiment_metadata/rationality_suite_experiment_names.yaml
+       (section 12/15.6) - missing this means a hard KeyError when that
+       analysis subcommand runs, not a silent omission.
+    -> To get a nicer display name in `analysis market-share` output, add
+       an entry to config/experiment_metadata/product_shortnames.yaml
+       (optional - missing entries degrade gracefully to NaN).
+
+  Change the grid layout (e.g. 3-wide instead of 4-wide product grid):
+    -> sandbox CSS/template actually controls visual layout.
+    -> experiments/analysis/choice_model.py:_prepare_choice_selection_df's
+       `// 4` and `% 4` row/column math (section 15.3) MUST be updated to
+       match, or the position-effect regressors will be computed against
+       the WRONG grid geometry without any error being raised.
+
+  Debug "why didn't a selection register" for a specific journey:
+    -> Read experiment_logs/.../{journey_dir}/selected_product.txt (what
+       the model claimed) vs experiment_data.csv's `selected` column (0 =
+       no match at all, 1 = strict match, 2 = title-only fallback match,
+       -2 = ambiguous match wiped the whole column) - see section 5.8's
+       _select_product walkthrough for exactly why a given outcome
+       happened.
+
+  Re-run a partially-completed batch run without resubmitting everything:
+    -> Just re-run the exact same `run.py --runtime-type batch ...` command
+       - ExperimentTracker's on-disk batch_metadata/ state means already-
+       submitted/completed/failed experiments are automatically skipped
+       (section 9.4). Use --monitor-only if you ONLY want to poll existing
+       batches without considering new submissions at all.
+
+================================================================================
+20. GLOSSARY (quick alphabetical lookup)
+================================================================================
+  ACE-BB / ACE-RS / ACE-SR  HuggingFace dataset shorthand names: Choice
+                            Behavior & Biases / Rationality Suite /
+                            Seller's Reaction (run.py's DATASET_MAPPING).
+  config_name               f"{engine_type}_{model}" - the universal key for
+                            tracking per-model state everywhere.
+  engine_type / EngineType  which LLM provider (openai/anthropic/gemini/
+                            bedrock/huggingface).
+  EngineParams               the typed config object for one model (section 5.2).
+  experiment_id              f"{query}_{experiment_label}_{experiment_number}".
+  journey / journey_id       one agent run against one experiment_id, for
+                            one model; journey_id =
+                            f"{experiment_label}_{experiment_number}".
+  MOCKAMAZON                 the one and only TargetSite - the sandbox's own
+                            localhost URL, not a real site.
+  runtime                    which of the 4 execution engines (simple/
+                            screenshot/headless/batch) is driving a run.
+  selected / chosen          post-hoc columns marking which product row the
+                            model's tool call matched to (selected: 0/1/2/-2
+                            in screenshot/simple/batch output; chosen: 0/1
+                            only in headless output).
+  SanityCheckMode            price/rating/instruction/ar_price - the 4
+                            categories of rationality-suite sanity check.
+
+================================================================================
+END OF DOCUMENT
+================================================================================

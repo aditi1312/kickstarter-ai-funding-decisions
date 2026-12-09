@@ -1,0 +1,106 @@
+{
+  "project_id": "P08",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "UniFormation S10: First Automated Desktop Resin 3D Printer",
+    "creator": "UniFormation 3D",
+    "blurb": "Automated Resin Printing & Post-Processing System | Less Resin Contact & Less Mess | Minimal Odor | 10.1\" 16K Resolution | Beginner Friendly",
+    "category": "3D Printing",
+    "parent_category": "Technology",
+    "location": "Hong Kong, Hong Kong",
+    "staff_pick": true,
+    "image": "img/P08.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 50000,
+    "pledged": 643471,
+    "backers": 448,
+    "percent_funded": 1287,
+    "days_left": 37,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "The UniFormation S10 is a desktop resin 3D printer that automates both printing and post-processing. It is aimed at hobbyists and beginners put off by messy resin handling. The machine reduces direct contact with resin, keeps odour low, and finishes prints with much less manual cleaning work. It uses a 10.1-inch screen with 16K resolution for highly detailed parts. The project is run by UniFormation 3D, based in Hong Kong.",
+    "story": [
+      {
+        "heading": "The Problem With Resin Post-Processing",
+        "text": "Resin 3D printing produces beautifully detailed parts, but every print has to be handled several times before it is finished. You remove the build plate, carry it to a wash station, rinse, drain, dry and cure, often moving sticky resin between machines. Gloves get wet, benches get messy and the smell spreads. For many hobbyists, this clean-up is the reason they stop printing."
+      },
+      {
+        "heading": "The Next-Gen Automated Resin 3D Printer",
+        "text": "UniFormation S10 prints, washes and dries in one enclosed machine. Send a file, then take out a clean print. Your gloves stay dry and there is no wet resin in between. Three independent modules handle printing, washing and drying. Each runs and is serviced on its own, so if one module needs attention the rest keep working, repairs stay small and downtime stays low."
+      },
+      {
+        "heading": "Advanced Two-Stage Washing",
+        "text": "S10 runs two automated wash cycles to thoroughly clean most standard prints. A drainage channel in the wash lid sends excess cleaning solution back into the wash tank, helping prevent drips into the resin vat."
+      },
+      {
+        "heading": "Multi-Sided Drying",
+        "text": "The build plate rotates 270 degrees so warm air at 35 to 45°C reaches several sides of the print. PTC ceramic heating avoids exposed hot elements, and controlled airflow keeps solution away from the vat. Advanced users can adjust wash and dry modes and times to suit each model."
+      },
+      {
+        "heading": "Minimal Odour",
+        "text": "An enclosed purification system with carbon filtration keeps smells to a minimum for a cleaner, safer workspace. For extra ventilation, print an adapter from our model library and connect an external exhaust hose."
+      },
+      {
+        "heading": "Print Stable, Print Confident",
+        "text": "Pressure sensors detect foreign objects as small as one millimetre before they ruin a batch. A C5 ball screw reduces backlash for steadier layers, and the printer runs smoothly even in a cold room. The 10.1-inch 16K screen delivers fine detail for miniatures and functional parts."
+      },
+      {
+        "heading": "Ready Out of the Box",
+        "text": "New slicing software includes five preset resin profiles, so beginners can select a resin and print without manual tuning. S10 also works with Chitu and Lychee slicers. Our UniGalix library offers more than 100 free models, and creators can upload their own designs and earn from downloads. A foldable curing module completes the workflow in one machine."
+      },
+      {
+        "heading": "Scale Up With the Fluid Hub",
+        "text": "For studios and print farms, one Fluid Hub connects up to three S10 printers and washes two at once. Its two-stage system uses older solution for the rough wash and fresh solution for the final rinse, extending solution life by about 15 percent and freeing time for design and customer orders."
+      },
+      {
+        "heading": "Save Money, Get Time Back",
+        "text": "Consider a studio running three S10 printers with one Fluid Hub, printing nine batches a day for 26 days a month. Compared with a traditional workflow where every batch needs hands-on washing, draining and drying, our estimate is about $456 saved each month, or $5,472 a year, from reduced labour alone."
+      },
+      {
+        "heading": "Who It's For",
+        "text": "S10 suits beginners who want resin detail without the mess, hobbyists printing miniatures and models, and small studios, dental professionals and print farms that need repeatable results with less hands-on time."
+      },
+      {
+        "heading": "About UniFormation",
+        "text": "Founded in 2021, UniFormation makes resin printing simpler. From the GK1 to the GK3 series, we have built printers by listening to our community, and S10 is the next step. Tooling and several rounds of pilot production are complete, with quality checks on incoming parts, on the line and on every finished machine. After a final pre-production batch, first orders are scheduled to ship in March 2027 from local warehouses in major regions."
+      }
+    ],
+    "story_word_count": 596
+  },
+  "rewards": [
+    {
+      "title": "S10 Single Unit - Formnext Special",
+      "price_usd": 904,
+      "includes": "One S10 printer with toolkit and spare accessories. $400 off the $1,299 MSRP.",
+      "estimated_delivery": "2027-03"
+    },
+    {
+      "title": "S10 Single Unit - Kickstarter Special",
+      "price_usd": 1005,
+      "includes": "One S10 printer with toolkit and spare accessories. 1-year warranty.",
+      "estimated_delivery": "2027-03"
+    },
+    {
+      "title": "S10 Starter Bundle",
+      "price_usd": 1104,
+      "includes": "S10 printer, curing module, painting kit and 2 kg of resin.",
+      "estimated_delivery": "2027-03"
+    },
+    {
+      "title": "S10 Best Value Pack",
+      "price_usd": 1406,
+      "includes": "S10 printer, Fluid Hub and 2 kg of resin.",
+      "estimated_delivery": "2027-03"
+    },
+    {
+      "title": "S10 Business Pack",
+      "price_usd": 3324,
+      "includes": "Three S10 printers and one Fluid Hub for studios and print farms.",
+      "estimated_delivery": "2027-03"
+    }
+  ],
+  "risks_and_challenges": "These are the risks we see. S10 combines printing, washing and drying in one machine, so assembly is more complex than a standard resin printer. We have completed several prototype generations and trial production runs to validate the process, and if any stage slips we will share a revised timeline early. CE, FCC, RoHS and UKCA certifications are in progress, and units ship only once certified. Hollow prints may trap cleaning fluid and need a quick manual rinse, which the manual explains. Shipping costs and duties vary by region, and part of the budget is held as a contingency reserve."
+}

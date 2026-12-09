@@ -1,0 +1,102 @@
+{
+  "project_id": "P01",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "Home Harvest",
+    "creator": "Home Harvest",
+    "blurb": "The world's smartest farm. In your home.",
+    "category": "Hardware",
+    "parent_category": "Technology",
+    "location": "York, UK",
+    "staff_pick": true,
+    "image": "img/P01.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 6687,
+    "pledged": 196452,
+    "backers": 410,
+    "percent_funded": 2938,
+    "days_left": 25,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "Home Harvest is an indoor farming cabinet that grows fresh vegetables and herbs at home. It is aimed at people who want homegrown greens but lack garden space. The tall unit has a glass door and three separately lit growing shelves. A smaller countertop version holds one shelf. Plants grow in pods under built-in lights all year round. The project is run by Home Harvest, based in York, United Kingdom.",
+    "story": [
+      {
+        "heading": "The Problem",
+        "text": "Fresh herbs and salad leaves are some of the most expensive things in a weekly shop, and some of the most wasted. A bag of rocket wilts within days, supermarket basil arrives already tired, and most of it has travelled hundreds of miles. Growing your own sounds like the answer, but it usually needs a garden, decent weather, and the time to water, weed and watch over plants. Most people living in flats or busy households simply do not have those things."
+      },
+      {
+        "heading": "The Outcome",
+        "text": "Home Harvest brings the garden indoors and takes the guesswork out of it. Put a pre-seeded mat on the tray, fill the water tank, choose the crop in the app and close the door. The cabinet then manages the growing for you. According to our testing, some crops are ready to eat in as little as eight days, so a steady supply of microgreens, herbs and salad can sit a few steps from your chopping board all year round."
+      },
+      {
+        "heading": "How It Works",
+        "text": "Inside the enclosed, climate-controlled cabinet, full-spectrum LED lights replace the sun. Watering, temperature, humidity and airflow are all automatic. An HD camera, a circulation fan and onboard sensors keep watch over conditions and adjust them as plants grow. Because the growing space is sealed, the system works the same in a dark winter kitchen as it does in summer, and the plants are protected from pets, pests and draughts."
+      },
+      {
+        "heading": "What Makes It Different",
+        "text": "Most countertop gardens are a lamp over a pot. Home Harvest is a complete growing environment with sensing, climate control and a camera in one appliance. It uses soil-free mats, so there is no mess, but it does not lock you in: you can use your own seeds and growing media whenever you like. The design has been tested for more than a year in homes, restaurants and schools."
+      },
+      {
+        "heading": "The App",
+        "text": "The Home Harvest app shows what is happening inside the cabinet in real time. It sends reminders when a tray is ready to harvest and suggests recipes for what you have grown. If you go away, Holiday Mode slows growth so nothing goes to waste while you are gone. Everything can also run without touching your phone once a crop is started."
+      },
+      {
+        "heading": "Your Health Companion",
+        "text": "Choose the wellness goals that matter to you and the Health Companion suggests crops and recipes to match. It is a guide to eating more fresh greens, not medical advice, and it is entirely optional."
+      },
+      {
+        "heading": "The Seed Universe",
+        "text": "At launch the catalogue includes more than 38 crop varieties and eight curated mixes, from peppery microgreens to basil, coriander and salad leaves. Pre-seeded mats are an ongoing consumable, and you can switch to your own seeds at any time."
+      },
+      {
+        "heading": "Two Models. Six Colours.",
+        "text": "Harvest One has a single tray and suits one or two people. It measures 36.4 x 31.3 x 42 cm and draws about 25 W. Harvest Three shares the same footprint but stands 81.3 cm tall, with three trays and a 3.5-litre water tank for households of three to five. Both come in six colours to fit different kitchens."
+      },
+      {
+        "heading": "The Team",
+        "text": "We are a small UK team of engineers and designers based in York. This is our first Kickstarter. Alongside home testing, a solar-powered prototype crossed the Pacific with two ocean rowers, supplying fresh greens over more than 8,000 nautical miles."
+      },
+      {
+        "heading": "Timeline",
+        "text": "The design is locked. Backer funding pays for tooling, certification and volume manufacturing, which is scheduled to start in December. First deliveries are estimated for February 2027. We will share photos and progress from the factory in regular backer updates."
+      }
+    ],
+    "story_word_count": 601
+  },
+  "rewards": [
+    {
+      "title": "Harvest One - VIP deal",
+      "price_usd": 278,
+      "includes": "One Harvest One, colour chosen after the campaign. 40% off retail.",
+      "estimated_delivery": "2027-02"
+    },
+    {
+      "title": "Harvest One - Super early bird",
+      "price_usd": 331,
+      "includes": "One Harvest One. 29% off retail.",
+      "estimated_delivery": "2027-02"
+    },
+    {
+      "title": "Harvest Three - VIP deal",
+      "price_usd": 358,
+      "includes": "One Harvest Three, colour chosen after the campaign. 40% off retail.",
+      "estimated_delivery": "2027-02"
+    },
+    {
+      "title": "Harvest Three - Super early bird",
+      "price_usd": 398,
+      "includes": "One Harvest Three. 33% off retail.",
+      "estimated_delivery": "2027-02"
+    },
+    {
+      "title": "Harvest Three - Kickstarter deal",
+      "price_usd": 531,
+      "includes": "One Harvest Three at the standard campaign price. 11% off retail.",
+      "estimated_delivery": "2027-02"
+    }
+  ],
+  "risks_and_challenges": "Manufacturing always brings challenges, but we have reduced the risk in several ways. We have built and thoroughly tested multiple prototypes across all four seasons, so the growing system works in both summer heat and winter darkness. We are working with experienced, reliable suppliers, and the design has been kept mechanically simple so there are fewer parts that can fail. Our biggest remaining challenge is scale: tooling, certification and logistics for volume production. That is exactly what this campaign funds. If anything affects the February 2027 delivery estimate, we will tell backers promptly through updates and explain the new schedule."
+}

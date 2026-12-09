@@ -1,1 +1,0 @@
-# kickstarter-ai-funding-decisions

@@ -1,0 +1,102 @@
+{
+  "project_id": "P03",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "DogVibe: The Smart Dog Training Collar for Off-Leash Freedom",
+    "creator": "DogVibe",
+    "blurb": "A smart training system that detects leash pulling, sets virtual proximity fences, and runs from an app on your phone. No subscription.",
+    "category": "Hardware",
+    "parent_category": "Technology",
+    "location": "Austin, TX",
+    "staff_pick": true,
+    "image": "img/P03.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 20000,
+    "pledged": 522341,
+    "backers": 1555,
+    "percent_funded": 2612,
+    "days_left": 4,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "DogVibe is a smart training collar system that helps owners gradually train their dogs for walks off the leash. It is aimed at owners struggling with leash pulling, poor recall, or excessive barking. Clip-on modules give a tone, vibration and optional static correction, a remote sets moving virtual fences, and a phone app guides training without any subscription. The project is run by DogVibe, based in Austin, Texas, United States.",
+    "story": [
+      {
+        "heading": "One System. One Language Your Dog Can Understand.",
+        "text": "DogVibe brings smart training tools, guided lessons and everyday control together in one connected system. From leash pulling and recall to off-leash boundaries and barking, it gives you one consistent way to communicate with your dog. Everyday training builds into something bigger: more trust, more confidence and more freedom together."
+      },
+      {
+        "heading": "You've Tried Training. So Why Are the Same Problems Still There?",
+        "text": "You may have watched the videos, changed equipment or worked with a trainer, yet progress still feels inconsistent. One technique says one thing, another says something different. Your timing changes, your signals change, and what worked yesterday stops working today. To you the changes seem small. To your dog, the rules keep changing."
+      },
+      {
+        "heading": "1. The DogVibe Collar Unit",
+        "text": "The core unit clips onto the collar your dog already wears and is designed to be worn all day. It communicates with an ultrasonic tone and vibration, has a dedicated recall tone, detects barking and includes a night light. It is fully waterproof, lasts about two weeks per charge and charges by USB-C."
+      },
+      {
+        "heading": "2. Leash Module",
+        "text": "The leash module clips between collar and leash. The moment your dog pulls, the collar responds automatically, with perfect timing, on every walk. You choose how much pull triggers a correction and whether it builds gradually or fires immediately. It works with any size of dog and needs no remote."
+      },
+      {
+        "heading": "3. Long-Range Remote",
+        "text": "When you need to reach your dog at a distance, the remote covers three-quarters of a mile. It also enables Proximity Mode, a virtual boundary from 5 to 200 feet that moves with you. Put the remote down and it becomes a fixed zone instead, useful at a campsite, in a backyard or at a trailhead."
+      },
+      {
+        "heading": "4. DogVibe App",
+        "text": "Every setting lives in one app, including lock-screen controls, so you can respond without hunting for a remote. One account manages up to four dogs and the whole family can pair their phones. Guided video lessons, based on methods used by professional balanced trainers, take you step by step through loose-leash walking, recall and off-leash trust. There is no subscription."
+      },
+      {
+        "heading": "5. Static Module (Optional)",
+        "text": "Is it a shock collar? Technically yes, but the static module is a separate piece of hardware and completely optional. Every other feature works with or without it. It offers over 100 levels of stimulation, from barely noticeable to a firm pinch, and it fires together with the tone and vibration so it can be phased out over time. Skin-contact sensing tells you in the app whether it is fitted properly."
+      },
+      {
+        "heading": "Quiet the Barking That Doesn't Need to Happen",
+        "text": "The collar recognises your own dog's bark and whining and ignores other noise. You decide in the app how and when it responds. The goal is not a silent dog, but a dog that learns when barking is not needed."
+      },
+      {
+        "heading": "Manufacturing",
+        "text": "We are building DogVibe with a manufacturing partner we have worked with for years, in person and on the factory floor. Prototypes are built and tested, tooling is specified and production is ready to start. Certification, assembly and import remain, with delivery estimated for spring 2027. Backers will receive updates through production, quality control, assembly, packaging and shipping, and final delivery details will be collected in a post-campaign survey."
+      },
+      {
+        "heading": "Why I Built DogVibe",
+        "text": "I got Baloo as a puppy and had no idea what I was doing. Even as VP of Marketing at Woof, maker of the Pupsicle, I struggled with him in the real world. What finally clicked was that training comes down to timing and consistency. DogVibe is the system I wish I had had."
+      }
+    ],
+    "story_word_count": 606
+  },
+  "rewards": [
+    {
+      "title": "VIP - 1 Dog Bundle",
+      "price_usd": 250,
+      "includes": "Collar unit, leash module, static module and long-range remote.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Early Bird - 1 Dog Bundle",
+      "price_usd": 295,
+      "includes": "Collar unit, leash module, static module and remote. 26% off the $400 retail price.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Kickstarter Price - 1 Dog Bundle",
+      "price_usd": 330,
+      "includes": "Complete one-dog system at the standard campaign price.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Early Bird - 2 Dog Bundle",
+      "price_usd": 475,
+      "includes": "Two of each module plus one remote. 40% off retail.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Early Bird - 3 Dog Bundle",
+      "price_usd": 635,
+      "includes": "Three of each module plus one remote. 47% off retail.",
+      "estimated_delivery": "2027-04"
+    }
+  ],
+  "risks_and_challenges": "Building DogVibe means getting several parts to work together reliably. The collar must talk to the app and the remote, the leash module must perform on ordinary walks, and every component must survive dogs that run, roll, swim and jump. We have built and tested working prototypes and visited our manufacturer in person, which removes most of the uncertainty. What we cannot control is certification timing, freight and tariffs, and delays in any of these could affect our spring 2027 shipping date. If anything slips, backers will hear about it from us directly and early, as on every campaign our founder has run."
+}

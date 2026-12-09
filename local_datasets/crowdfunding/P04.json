@@ -1,0 +1,106 @@
+{
+  "project_id": "P04",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "Amoeba One: Mini keychain-phone.",
+    "creator": "Amoeba One",
+    "blurb": "Amoeba has a wavy screen, a built-in carabiner, and comes in a variety of fun colors.",
+    "category": "Gadgets",
+    "parent_category": "Technology",
+    "location": "Troy, NY",
+    "staff_pick": true,
+    "image": "img/P04.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 25000,
+    "pledged": 245767,
+    "backers": 2216,
+    "percent_funded": 983,
+    "days_left": 33,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "Amoeba One is a small phone designed to hang from a keychain. It is aimed at people who want a simple, portable phone that is hard to lose. The device has a wavy-shaped screen, a polished metal frame, and a built-in carabiner for clipping to keys or bags. It comes in several colours, including mint, yellow, and lilac. The project is run by Amoeba One, based in Troy, New York.",
+    "story": [
+      {
+        "heading": "The Phone",
+        "text": "Amoeba One is a keychain phone with a clip-on carabiner and a rotating camera. It is a mini phone for calls, texts, maps, rides, music and banking, with no social feeds. It is small enough to hang from your keys or bag, yet it covers the everyday tasks most people actually need a phone for. Use it as your only phone, or pair it with your main smartphone as a companion when you want a break from the screen."
+      },
+      {
+        "heading": "Why a Keychain Phone?",
+        "text": "Modern smartphones are large, expensive and designed to keep you scrolling. Many people want a way to stay reachable and handle the basics without carrying an endless feed in their pocket. Others want a first phone for a child or a backup for travel and sport. Amoeba One is built for those moments: small, practical, fun to carry and hard to lose."
+      },
+      {
+        "heading": "Colours",
+        "text": "Amoeba One is designed with a Y2K spirit. Each phone has a soft silicone shell, a glass screen and a stainless steel inner core. It comes in five swirl colourways: Mango Orange, Berry Swirl, Cotton Candy, Lagoon Swirl and Lime Soda, as well as other solid colours chosen after the campaign."
+      },
+      {
+        "heading": "Features",
+        "text": "A 360-degree swivelling pop-out camera takes both front and rear photos from a single lens. The built-in carabiner clips to keys, a bag strap or a belt loop and keeps the phone within reach. The wavy screen gives Amoeba its recognisable shape while leaving room for large, easy-to-tap buttons in the interface."
+      },
+      {
+        "heading": "Everyday Use",
+        "text": "Amoeba One works as a first phone or a focused second phone. It runs calls, texts, maps and practical tools, but no social feed apps. Bring your own SIM from more than 100 carriers worldwide, or choose the low-cost Amoeba plan. Parents can set controls, and an SOS function is built in for emergencies."
+      },
+      {
+        "heading": "Under the Hood",
+        "text": "Inside is 4 GB of memory and 32 GB of storage, a 1000 mAh battery, a custom Android-based operating system, a 4G physical SIM slot, Bluetooth, Wi-Fi and USB-C charging. The phone measures about 69 by 51 millimetres, roughly a third of the face of a regular smartphone."
+      },
+      {
+        "heading": "Spiky and Weirdoz",
+        "text": "Spiky Amoeba is the same phone in a spiked silicone shell. Weirdoz is a surprise colour, with a chance of receiving rare and unreleased Amoebas."
+      },
+      {
+        "heading": "Prices",
+        "text": "Amoeba One is $99 as a Super Early Bird, $110 as an Early Bird and $119 at the campaign price. Every phone comes with its silicone shell, stainless steel core, glass touchscreen and carabiner ring."
+      },
+      {
+        "heading": "Use It Your Way",
+        "text": "Some backers want Amoeba One as their main phone for a calmer daily routine. Others will clip it on for runs, nights out or festivals and leave their smartphone at home. Parents can give it to children as a first phone with simple controls. In every case the idea is the same: stay reachable without being pulled into endless scrolling."
+      },
+      {
+        "heading": "Development, Schedule and Funding",
+        "text": "The campaign runs from October to November 2026. Funding from backers goes towards certification, tooling and the first production run, and phones are scheduled to ship in October 2027. We will share progress through regular updates."
+      },
+      {
+        "heading": "About Amoeba Tech",
+        "text": "Amoeba Tech, Inc. is a small start-up in upstate New York and the maker of Amoeba One. Before launching on Kickstarter we won $10,000 in startup competition funding, were finalists in the New York Business Plan Competition and were awarded a design patent for the device. This is our first product, and we are building it with a community of early supporters who want a simpler way to stay connected."
+      }
+    ],
+    "story_word_count": 600
+  },
+  "rewards": [
+    {
+      "title": "Random Color",
+      "price_usd": 99,
+      "includes": "One Amoeba One in a random colour.",
+      "estimated_delivery": "2027-10"
+    },
+    {
+      "title": "Early Bird",
+      "price_usd": 110,
+      "includes": "One Amoeba One in your chosen colour.",
+      "estimated_delivery": "2027-10"
+    },
+    {
+      "title": "Amoeba One",
+      "price_usd": 119,
+      "includes": "One Amoeba One at the campaign price, colour of your choice.",
+      "estimated_delivery": "2027-10"
+    },
+    {
+      "title": "Weirdoz",
+      "price_usd": 129,
+      "includes": "One surprise colour, with a chance of a rare or unreleased Amoeba.",
+      "estimated_delivery": "2027-10"
+    },
+    {
+      "title": "Early Bird 3 Pack",
+      "price_usd": 285,
+      "includes": "Three phones in your chosen colours.",
+      "estimated_delivery": "2027-10"
+    }
+  ],
+  "risks_and_challenges": "This is our first hardware product, and bringing a phone to market involves several steps outside our full control. The main risks are increases in tariff costs and a longer-than-expected certification process for a device that connects to mobile networks around the world. We are reducing these risks by building a buffer into both our budget and our timeline, which is why we estimate shipping for October 2027. We promise to be fully transparent every step of the way and to share any changes to the schedule with backers as soon as we know about them."
+}
