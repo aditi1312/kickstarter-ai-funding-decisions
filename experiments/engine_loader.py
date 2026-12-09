@@ -17,6 +17,7 @@ from agent.src.typedefs import (
     HuggingFaceParams,
     OpenAIParams,
     BedrockParams,
+    VLLMParams,
 )
 
 
@@ -67,6 +68,8 @@ def load_engine_params_from_yaml(file_path: str) -> EngineParams:
         return GeminiParams.from_dict(config_dict)
     elif engine_type == EngineType.HUGGINGFACE:
         return HuggingFaceParams.from_dict(config_dict)
+    elif engine_type == EngineType.VLLM:
+        return VLLMParams.from_dict(config_dict)
     else:
         # Fallback to generic EngineParams
         _print(f"[yellow]Using generic EngineParams for {file_path}")

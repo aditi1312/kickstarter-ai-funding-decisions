@@ -19,7 +19,8 @@ from agent.src.typedefs import (
     OpenAIParams,
     AnthropicParams,
     GeminiParams,
-    HuggingFaceParams
+    HuggingFaceParams,
+    VLLMParams,
 )
 
 
@@ -160,6 +161,42 @@ wait_for_model: true
             assert params.temperature == 0.8
             assert params.use_cache == False
             assert params.wait_for_model == True
+        finally:
+            os.unlink(temp_file)
+
+    def test_load_vllm_params(self):
+        """Test loading vLLM-specific parameters (OpenAI-compatible local server)."""
+        yaml_content = """
+engine_type: vllm
+model: Qwen/Qwen2.5-1.5B-Instruct
+display_name: Qwen2.5-1.5B-Instruct (vLLM)
+base_url: http://localhost:8000/v1
+temperature: 1.0
+"""
+        temp_file = self.create_temp_yaml_file(yaml_content)
+        try:
+            params = load_engine_params_from_yaml(temp_file)
+
+            assert isinstance(params, VLLMParams)
+            assert params.engine_type == EngineType.VLLM
+            assert params.model == 'Qwen/Qwen2.5-1.5B-Instruct'
+            assert params.base_url == 'http://localhost:8000/v1'
+            assert params.temperature == 1.0
+        finally:
+            os.unlink(temp_file)
+
+    def test_vllm_requires_base_url(self):
+        """Test that vLLM params fail validation without a base_url."""
+        yaml_content = """
+engine_type: vllm
+model: Qwen/Qwen2.5-1.5B-Instruct
+display_name: Qwen2.5-1.5B-Instruct (vLLM)
+temperature: 1.0
+"""
+        temp_file = self.create_temp_yaml_file(yaml_content)
+        try:
+            with pytest.raises(ValueError):
+                load_engine_params_from_yaml(temp_file)
         finally:
             os.unlink(temp_file)
 
@@ -343,10 +380,12 @@ temperature: 0.7
             for config in configs:
                 assert isinstance(config, EngineParams)
                 assert config.engine_type in [
-                    EngineType.OPENAI, 
-                    EngineType.ANTHROPIC, 
-                    EngineType.GEMINI, 
-                    EngineType.HUGGINGFACE
+                    EngineType.OPENAI,
+                    EngineType.ANTHROPIC,
+                    EngineType.GEMINI,
+                    EngineType.HUGGINGFACE,
+                    EngineType.BEDROCK,
+                    EngineType.VLLM,
                 ]
                 assert config.model is not None
                 assert config.temperature >= 0.0

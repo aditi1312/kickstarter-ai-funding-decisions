@@ -22,6 +22,7 @@ class EngineType(StrEnum):
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
     HUGGINGFACE = "huggingface"
+    VLLM = "vllm"
 
     @property
     def env_var_prefix(self) -> str:
@@ -37,6 +38,8 @@ class EngineType(StrEnum):
                 return "HUGGINGFACE_API_KEY"
             case EngineType.BEDROCK:
                 return "AWS_ACCESS_KEY_ID"
+            case EngineType.VLLM:
+                return "VLLM_API_KEY"
         raise ValueError(f"Unknown engine type: {self}")
 
 
@@ -152,14 +155,30 @@ class GeminiParams(EngineParams):
 
 class HuggingFaceParams(EngineParams):
     """HuggingFace-specific parameters."""
-    
+
     engine_type: EngineType = Field(EngineType.HUGGINGFACE, frozen=True)
     model: str = Field("tgi", frozen=True, description="Model identifier (typically 'tgi')")
     endpoint_url: str = Field(..., description="HuggingFace inference endpoint URL")
-    
+
     # HuggingFace-specific fields
     use_cache: bool = Field(True, description="Whether to use caching")
     wait_for_model: bool = Field(False, description="Wait for model to load if not ready")
+
+
+class VLLMParams(EngineParams):
+    """Parameters for a locally (or self-)hosted model served via vLLM's
+    OpenAI-compatible API (e.g. `vllm serve Qwen/Qwen2.5-1.5B-Instruct`).
+
+    The client side is just the `openai` SDK pointed at `base_url`, so no
+    vLLM-specific Python dependency is required here.
+    """
+
+    engine_type: EngineType = Field(EngineType.VLLM, frozen=True)
+    model: str = Field(..., description="Model repo id as served by vLLM, e.g. 'Qwen/Qwen2.5-1.5B-Instruct'")
+    base_url: str = Field(..., description="Base URL of the vLLM OpenAI-compatible server, e.g. 'http://localhost:8000/v1'")
+
+    # Optional, mirrors OpenAIParams since vLLM's server implements the same API shape
+    top_p: Optional[float] = Field(None, ge=0.0, le=1.0, description="Nucleus sampling parameter")
 
 
 # ---------------------------------------------------------------- #

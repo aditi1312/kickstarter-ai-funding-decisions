@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from experiments.engine_loader import load_all_model_engine_params
 from experiments.runners import (
     BatchOrchestratorRuntime,
+    CrowdfundingRuntime,
     HeadlessRuntime,
     ScreenshotRuntime,
     SimpleEvaluationRuntime,
@@ -75,10 +76,20 @@ def validate_dataset_subset(dataset_name: str, subset: Optional[str]) -> None:
 def parse_args():
     """Parse command line arguments."""
     parser = argparse.ArgumentParser(description='AI Agent Impact Evaluation')
-    parser.add_argument('--runtime-type', choices=['simple', 'screenshot', 'batch', 'headless'],
+    parser.add_argument('--runtime-type', choices=['simple', 'screenshot', 'batch', 'headless', 'crowdfunding'],
                         default=RUNTIME_TYPE, help='Runtime type to use')
     parser.add_argument('--local-dataset', type=str,
                         help='Local dataset path')
+    parser.add_argument('--crowdfunding-dir', type=str,
+                        help='Directory of crowdfunding project JSON files (crowdfunding runtime only)')
+    parser.add_argument('--num-trials', type=int, default=50,
+                        help='Number of trials per model (crowdfunding runtime only)')
+    parser.add_argument('--min-set-size', type=int, default=4,
+                        help='Minimum number of projects shown per trial (crowdfunding runtime only)')
+    parser.add_argument('--max-set-size', type=int, default=6,
+                        help='Maximum number of projects shown per trial (crowdfunding runtime only)')
+    parser.add_argument('--seed', type=int, default=None,
+                        help='Random seed for trial sampling/shuffling (crowdfunding runtime only)')
     parser.add_argument('--hf-dataset', type=str, default=DEFAULT_HF_DATASET,
                         help=f"Hugging Face dataset name to use (e.g., \"{DEFAULT_HF_DATASET}\")")
     parser.add_argument('--subset', type=str,
@@ -168,6 +179,19 @@ async def main():
                 debug_mode=args.debug,
             )
             await runtime.run()
+        case "crowdfunding":
+            if not args.crowdfunding_dir:
+                raise ValueError("CrowdfundingRuntime requires --crowdfunding-dir argument")
+            print("Using CrowdfundingRuntime (ranking + percentage-allocation)")
+            runtime = CrowdfundingRuntime(
+                projects_dir=args.crowdfunding_dir,
+                engine_params_list=model_configs,
+                num_trials=args.num_trials,
+                set_size_range=(args.min_set_size, args.max_set_size),
+                seed=args.seed,
+                debug_mode=args.debug,
+            )
+            runtime.run()
         case _:
             print("Using SimpleEvaluationRuntime (browser-based)")
             runtime = SimpleEvaluationRuntime(

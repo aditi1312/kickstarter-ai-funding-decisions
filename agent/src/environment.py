@@ -1,3 +1,10 @@
+"""Selenium-driven browser shopping environment (VLM/screenshot shopping path).
+
+Reserved for a future website-based (VLM/screenshot) shopping/decision
+experiment; not used by the crowdfunding headless+allocation pipeline in
+`experiments/runners/crowdfunding_runtime/`.
+"""
+
 import warnings
 from abc import ABC, abstractmethod
 from contextlib import contextmanager

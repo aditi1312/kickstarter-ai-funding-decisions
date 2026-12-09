@@ -1,0 +1,102 @@
+{
+  "project_id": "P07",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "GhostBed Climate Pro™ - Cooling & Heating Mattress Cover",
+    "creator": "GhostBed",
+    "blurb": "Temperature-controlled sleep, made simpler | Dual-zone cooling and heating system | No subscription required",
+    "category": "Hardware",
+    "parent_category": "Technology",
+    "location": "Plantation, FL",
+    "staff_pick": true,
+    "image": "img/P07.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 25000,
+    "pledged": 691782,
+    "backers": 533,
+    "percent_funded": 2767,
+    "days_left": 11,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "GhostBed Climate Pro is a water-based mattress cover that cools or heats each side of the bed separately. It is aimed at couples who prefer different sleeping temperatures. A bedside control hub circulates water through the cover, a phone app sets each side and tracks sleep, and a cleaning cycle reduces moisture. It requires no monthly subscription fee. The project is run by GhostBed, based in Plantation, Florida, United States.",
+    "story": [
+      {
+        "heading": "Introducing the GhostBed Climate Pro",
+        "text": "Climate Pro is a cooling and heating mattress cover that lets each person in the bed choose their own temperature. It fits over any mattress up to 17 inches deep and connects to a compact Control Hub beside the bed. Whether you sleep hot, sleep cold, or share a bed with someone who does the opposite, Climate Pro is designed to keep both sides comfortable all night."
+      },
+      {
+        "heading": "Dual-Sided, Multi-Channel Coverage",
+        "text": "The cover is divided into two independent zones. Your partner can set their side warmer or cooler without changing yours. Channels run across the sleeping surface so temperature is even from shoulders to feet, not just in one spot."
+      },
+      {
+        "heading": "Water-Based Cooling That Actually Works",
+        "text": "Unlike air-based systems that simply blow room-temperature air, Climate Pro circulates water through a thin Hydronic Layer in the cover. Water carries heat far more effectively than air, so temperature control is more noticeable and more consistent through the night. No more flipping your pillow to the cool side or kicking off the covers at 2am."
+      },
+      {
+        "heading": "Backed by Decades of Engineering",
+        "text": "Building durable sleep products is not new for GhostBed. With our founder's background in materials science and manufacturing, leak prevention was part of the design from the first sketch. We focused on the construction of the internal channels, connections and seals. No water-based system is invincible, but Climate Pro was engineered to hold up to nightly use."
+      },
+      {
+        "heading": "Built-In Protection: Condensation Guard and Sleep Hygiene",
+        "text": "Condensation Guard works quietly in the background to limit moisture. Sleep Hygiene lets you schedule or start a refresh cycle: hot water at about 131°F circulates while the fan runs for four hours, reducing excess moisture and making the bed less friendly to dust mites, mould and mildew. There is no need to disconnect or drain the system."
+      },
+      {
+        "heading": "App Control With No Subscription",
+        "text": "Set temperatures and schedules from the GhostBed app or directly on the Hub's simple interface. The app also offers wearable-free sleep tracking. There is no subscription and no paid tier."
+      },
+      {
+        "heading": "Where to Put Your Control Hub",
+        "text": "The Hub can sit on a nightstand or the floor, on whichever side of the bed suits your room. The hoses route to one side by default, but you can unzip the cover and switch them. Leave about a foot of space around the Hub for ventilation."
+      },
+      {
+        "heading": "Life With the Climate Pro",
+        "text": "Top up the Hub with distilled water when needed, set your temperature and relax. Because Climate Pro cools your side of the bed rather than the whole room, you can rely less on air conditioning at night. Every system comes with a 30-night home trial and a two-year limited warranty."
+      },
+      {
+        "heading": "How It Compares",
+        "text": "Air-based cooling pads move room-temperature air and struggle to keep up on hot nights. Cooling gels and fabrics stop working once they warm to body heat. Climate Pro actively cools or warms water to the temperature you set and holds it there all night, on each side separately, which is why we believe water is the better approach."
+      },
+      {
+        "heading": "About GhostBed",
+        "text": "GhostBed has spent 25 years engineering cooling sleep products. The company is led by Marc Werner, whose grandfather founded the Werner Ladder Company in the early 1900s. Growing up in the family business taught Marc what it takes to build products that last, not just ones that look good on paper. Our existing fulfilment and customer service operation already handles hundreds of thousands of orders a year, so the infrastructure to deliver Climate Pro is already in place. Rewards are expected to ship between December 2026 and January 2027."
+      }
+    ],
+    "story_word_count": 597
+  },
+  "rewards": [
+    {
+      "title": "Early Bird VIP Special (Twin XL)",
+      "price_usd": 899,
+      "includes": "Climate Pro cover and Control Hub, Twin XL. 40% off the $1,499 MSRP.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Early Bird VIP Special (Queen)",
+      "price_usd": 999,
+      "includes": "Cover and Control Hub, Queen. 37% off the $1,599 MSRP.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Early Bird VIP Special (King)",
+      "price_usd": 1299,
+      "includes": "Cover and Control Hub, King. 35% off the $1,999 MSRP.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Early Bird VIP Special (Split King)",
+      "price_usd": 1798,
+      "includes": "Two Twin XL covers and two Control Hubs. 40% off the $2,998 MSRP.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Kickstarter Special - Package (Queen)",
+      "price_usd": 2999,
+      "includes": "Full Queen sleep set with Luxe Hybrid mattress, protector and pillows. 26% off.",
+      "estimated_delivery": "2026-12"
+    }
+  ],
+  "risks_and_challenges": "Climate Pro is not a concept sketch or an early prototype. It is a finished product from a company that has made sleep products for more than 25 years. Units are currently going through extensive testing to confirm that no final changes are needed before shipping. GhostBed already designs, manufactures and ships sleep products at scale, with a fulfilment and customer service operation that supports hundreds of thousands of orders a year. As with any physical product shipped internationally, customs timing and freight scheduling can vary. We have built buffers into our estimate and will post regular backer updates."
+}

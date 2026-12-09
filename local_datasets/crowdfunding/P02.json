@@ -1,0 +1,102 @@
+{
+  "project_id": "P02",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "World's First AI Electric Screwdriver With Eyes And Brain",
+    "creator": "Arrowmax",
+    "blurb": "No more guesswork! The AI screwdriver reads the screw, lights the right bit, and locks in safe torque - Unlock a new way of working.",
+    "category": "Gadgets",
+    "parent_category": "Technology",
+    "location": "Kowloon, Hong Kong",
+    "staff_pick": true,
+    "image": "img/P02.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 11476,
+    "pledged": 94065,
+    "backers": 562,
+    "percent_funded": 820,
+    "days_left": 40,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "The Arrowspace S1 is a pen-sized electric screwdriver with a built-in camera that recognises screws. It is aimed at people who repair electronics and often pick the wrong bit or overtighten. The tool identifies the screw, lights up the matching bit in its storage case, and locks in a safe torque. A companion phone app shows the current settings. The project is run by Arrowmax, based in Kowloon, Hong Kong.",
+    "story": [
+      {
+        "heading": "See the Screw. The Right Bit Lights Up.",
+        "text": "S1 is a precision electric screwdriver that brings industrial-grade visual recognition to the workbench. Point it at a screw and it identifies the drive type and size by sight, sets a safe torque range automatically, and lights up the exact bit you need in its matching storage case. It does not just add power to a screwdriver. It changes the whole repair workflow, from finding the bit to finishing the job."
+      },
+      {
+        "heading": "Why We Built S1",
+        "text": "One wrong bit can ruin a repair. The screw head strips, removing it becomes a new problem, and a five-minute fix becomes a broken device. Glasses, drones, laptops and game consoles use screws smaller than a grain of rice. They are hard to see, let alone identify. Is it PH000 or PH00, T5 or T6? Bits are labelled, screws are not, so most people try one bit after another and hope. Then they dig through a case where the tips are hidden from view."
+      },
+      {
+        "heading": "Smart Scan, Instant Guidance",
+        "text": "Repair veterans read a screw at a glance after years of practice. We trained S1 on tens of thousands of real repair photos to give everyone that skill. Hold the camera over the screw and the AI identifies its type and size with no manual selection. The result goes to the Smart Case: the screw profile appears on screen and the matching bit slot lights up."
+      },
+      {
+        "heading": "A Physical Focus Probe",
+        "text": "Tiny screws leave no room for blur. Even one millimetre off and recognition fails. A precision contact probe on the back of the screwdriver rests on the screw and locks the camera at a fixed working distance, so every image is sharp and every reading is consistent."
+      },
+      {
+        "heading": "Companion App",
+        "text": "The free app lets you customise torque for each of the four modes, from 0.5 to 10 kgf·cm. It also shows the actual image from the HD camera with the recognised drive type, size and recommended bit, so you see exactly what S1 sees."
+      },
+      {
+        "heading": "Smart Case",
+        "text": "The storage case has a built-in colour display and LED indicators for every slot. Once a screw is identified, the right bit lights up and you reach straight for it. The frame is CNC-machined from aerospace-grade aluminium and built for daily use."
+      },
+      {
+        "heading": "Power and Safety",
+        "text": "S1 delivers 1 to 10 kgf·cm of electric torque, among the most powerful precision screwdrivers of its size, for RC builders, model makers and electronics technicians. Auto Torque Assist is on by default and matches a safe torque to the identified screw to protect delicate parts. An OLED display shows torque level, direction and battery. When more force is needed, a patented dual-mode design switches to manual turning rated up to 30 kgf·cm."
+      },
+      {
+        "heading": "In the Box",
+        "text": "S1 comes with 52 hardened S2 steel bits, a magnetic bit holder and USB-C fast charging that fills the battery in about 70 minutes. An angle attachment and a magnetic workpad are available as optional add-ons."
+      },
+      {
+        "heading": "Who It's For",
+        "text": "S1 is built for anyone who works with small screws: phone and laptop repairers, drone pilots, RC builders, scale model makers, watch and glasses enthusiasts and hardware tinkerers. Beginners get a safe starting torque and clear guidance, while experienced technicians get speed, a tidy workflow and fewer stripped screws on delicate devices."
+      },
+      {
+        "heading": "About Us",
+        "text": "Arrowspace is a new intelligent-tool brand from the team behind Arrowmax in Hong Kong. We have launched several precision-tool projects on Kickstarter and delivered them worldwide, building experience in design, engineering, manufacturing and fulfilment. Engineering drawings for S1 are finalised, and rewards are expected to ship in April 2027 by air freight."
+      }
+    ],
+    "story_word_count": 602
+  },
+  "rewards": [
+    {
+      "title": "S1 Standalone Version x1",
+      "price_usd": 79,
+      "includes": "S1 core screwdriver with camera, focus probe, AI recognition and auto torque. No smart case.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Early Bird: S1 x1",
+      "price_usd": 129,
+      "includes": "One S1 with smart case and 52-bit set. Limited quantity.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "KS Special: S1 x1",
+      "price_usd": 149,
+      "includes": "One S1 with smart case and 52-bit set.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Family / Pro Pack: S1 x2",
+      "price_usd": 239,
+      "includes": "Two complete S1 sets.",
+      "estimated_delivery": "2027-04"
+    },
+    {
+      "title": "Family / Pro Pack: S1 x3",
+      "price_usd": 340,
+      "includes": "Three complete S1 sets.",
+      "estimated_delivery": "2027-04"
+    }
+  ],
+  "risks_and_challenges": "We have launched and delivered several products on Kickstarter before, and that experience has prepared us for this project. Every component is tested under demanding conditions before mass production, which takes time and money but protects quality. The main risk we foresee is a short delivery delay if the campaign greatly exceeds its funding goal and production must be scaled up. We have built extra time into the schedule and will keep backers informed of any change. The photos show functional prototypes, so small design or dimension changes may happen during mass production to improve the final product."
+}

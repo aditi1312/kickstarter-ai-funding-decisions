@@ -1,0 +1,100 @@
+{
+  "project_id": "P05",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "Await: Digital Ease, Analog Soul. Camera for what matters.",
+    "creator": "Rolling Square",
+    "blurb": "A modern camera inspired by film, designed to slow down, capture with intention, and receive meaningful prints at home.",
+    "category": "Camera Equipment",
+    "parent_category": "Technology",
+    "location": "Lugano, Switzerland",
+    "staff_pick": true,
+    "image": "img/P05.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 22408,
+    "pledged": 117561,
+    "backers": 1002,
+    "percent_funded": 525,
+    "days_left": 14,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "Await is a modern camera inspired by film photography and described as a post-instant camera. It is aimed at people who want fewer, more deliberate photos instead of endless phone snaps. The camera has a translucent body, swappable faceplates and simple controls. Finished rolls are developed in a free app and can be printed and posted for a fee. The project is run by Rolling Square, based in Lugano, Switzerland.",
+    "story": [
+      {
+        "heading": "A Camera for What Matters",
+        "text": "Await is a film-inspired digital camera that turns moments into meaningful prints through its app. Inspired by retro tech toys and pop icons of the 1990s, it reimagines the classic camera to make photography playful and intentional again. It blends translucent plastic, exposed internals and one button that does one thing, because a camera should capture the moment, not take you out of it."
+      },
+      {
+        "heading": "Memories vs Files",
+        "text": "Photography has become a habit. Phone out, shutter down, swipe up, repeat. We call it documenting our lives, but mostly we are feeding a library nobody opens. A camera roll grows quietly in the cloud, full of near-identical shots no one remembers. Await is the correction. You decide before the shutter, then put the camera down and you are back in the moment."
+      },
+      {
+        "heading": "How It Works",
+        "text": "The camera and app work as one system. Await holds up to three rolls of 24 frames, 72 pictures in total, with no screen to check your shots. When the rolls are full, a sync develops every roll through our vintage-inspired filter, empties the camera and frees it for the next session."
+      },
+      {
+        "heading": "The Await Look",
+        "text": "The Await filter is the result of an extensive study of vintage photographs and film. It has been tested across thousands of pictures in sunlight, shade and low light, with and without flash, so every frame carries the honesty of analog imagery in a consistent digital signature."
+      },
+      {
+        "heading": "Prints Worth Waiting For",
+        "text": "A photograph is not finished until it lives outside the screen. We work with trusted print partners to deliver your favourite frames to your door on premium paper. In Automatic mode each synced roll is queued and printed 24 hours later at $8.99 plus delivery, with time to skip any roll. In Manual mode nothing prints unless you choose, at $9.99 per roll plus delivery."
+      },
+      {
+        "heading": "Print Formats",
+        "text": "Await prints measure 150 by 100 millimetres, the same 6 by 4 inch size as classic 35mm lab prints, and larger than Instax or Polaroid instant photos."
+      },
+      {
+        "heading": "Why Fewer Photos?",
+        "text": "We shot hundreds of frames with Await ourselves while developing it. Knowing each roll had only 24 shots made us slow down, choose our moments and enjoy them more. The finite roll and the wait for prints are not limitations to fix. They are the point of the camera, and they turn ordinary days into albums people actually look at."
+      },
+      {
+        "heading": "Free App, No Subscription",
+        "text": "The Await app for iOS and Android is free. Develop, manage and keep your rolls in your gallery with no fees. You can also connect the camera to a computer and download unfiltered originals."
+      },
+      {
+        "heading": "Camera Anatomy",
+        "text": "Await has a shutter button, a function button for flash and timer, an optical viewfinder, and a small OLED screen showing battery, timer, flash, rolls and shots left. Inside is an 8-megapixel Sony sensor with a fixed f/2.0 lens and a true xenon flash, the same technology used in classic film cameras. It charges by USB-C and has a tripod thread."
+      },
+      {
+        "heading": "Pocketable by Design",
+        "text": "At 98 by 68 by 15 millimetres and 93 grams, Await is only slightly larger than a credit card. Magnetic faceplates swap in seconds, so you can change its colour, and wrist and neck straps keep it within reach."
+      },
+      {
+        "heading": "About Rolling Square",
+        "text": "We are Rolling Square, a Swiss team solving everyday problems through functional, disruptive design, with a strong crowdfunding track record. We unveiled Await at CES in January 2026, gathered feedback and developed it through to launch. Await brings intention, slowness and physicality back to image-making, for a generation rediscovering film-era rituals and craving photography that feels real."
+      }
+    ],
+    "story_word_count": 604
+  },
+  "rewards": [
+    {
+      "title": "Early Bird - Await Solo",
+      "price_usd": 101,
+      "includes": "One Await camera and wrist strap. 31% off the MSRP.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Early Bird - Await Full Kit",
+      "price_usd": 113,
+      "includes": "Camera, wrist strap, neck strap and two extra faceplates. 37% off the MSRP.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Kickstarter - Await Solo",
+      "price_usd": 125,
+      "includes": "One Await camera and wrist strap at the campaign price.",
+      "estimated_delivery": "2026-12"
+    },
+    {
+      "title": "Early Bird - x2 Await Full Kit",
+      "price_usd": 204,
+      "includes": "Two full kits, one to share. 43% off the MSRP.",
+      "estimated_delivery": "2026-12"
+    }
+  ],
+  "risks_and_challenges": "Await is a hardware and software project, so the main risks concern production timelines, software stability and logistics. The camera design, electronics and manufacturing partners are in place, and prototypes have been validated through several revisions. FCC, CE and UKCA certifications are in progress. To manage production risk, manufacturing is split into inspected batches. The biggest software challenge is a stable connection between camera and app and reliable roll development, so we are prioritising stability over new features. Customs or shipping disruptions could also cause delays, and we have planned buffer time. If anything changes, we will tell backers clearly and early."
+}

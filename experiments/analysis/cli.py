@@ -4,6 +4,9 @@ from pathlib import Path
 import pandas as pd
 import typer
 from experiments.analysis.choice_model import generate_choice_model_results
+from experiments.analysis.choice_model_headless import generate_choice_model_results as generate_choice_model_headless_results
+from experiments.analysis.rank_choice_model import generate_rank_choice_model_results
+from experiments.analysis.allocation_share_model import generate_allocation_share_model_results
 
 from experiments.analysis.common import (
     load_query_shortnames,
@@ -55,6 +58,45 @@ def choice_model(csv_file: Path) -> None:
     #short_titles = load_query_shortnames()
 
     generate_choice_model_results(csv_file, output_filepath=output_filepath)
+
+
+@app.command("choice-model-headless")
+def choice_model_headless(csv_file: Path) -> None:
+    """Generate a choice-model from a headless (linear-list) experiment CSV."""
+    target_path = Path("artifacts/analysis")
+    target_path.mkdir(parents=True, exist_ok=True)
+
+    now = datetime.now()
+    filename = f"{now:%Y%m%d%H%M%S}_choice_model_headless.csv"
+    output_filepath = target_path / filename
+
+    generate_choice_model_headless_results(csv_file, output_filepath=output_filepath)
+
+
+@app.command("rank-choice-model")
+def rank_choice_model(csv_file: Path) -> None:
+    """Generate a rank-ordered (Plackett-Luce) choice model from a crowdfunding ranking CSV."""
+    target_path = Path("artifacts/analysis")
+    target_path.mkdir(parents=True, exist_ok=True)
+
+    now = datetime.now()
+    filename = f"{now:%Y%m%d%H%M%S}_rank_choice_model.csv"
+    output_filepath = target_path / filename
+
+    generate_rank_choice_model_results(csv_file, output_filepath=output_filepath)
+
+
+@app.command("allocation-share-model")
+def allocation_share_model(csv_file: Path) -> None:
+    """Generate a continuous-share model from a crowdfunding percentage-allocation CSV."""
+    target_path = Path("artifacts/analysis")
+    target_path.mkdir(parents=True, exist_ok=True)
+
+    now = datetime.now()
+    filename = f"{now:%Y%m%d%H%M%S}_allocation_share_model.csv"
+    output_filepath = target_path / filename
+
+    generate_allocation_share_model_results(csv_file, output_filepath=output_filepath)
 
 
 def _run_sanity_check(csv_file: Path, mode: SanityCheckMode) -> None:

@@ -1,0 +1,106 @@
+{
+  "project_id": "P06",
+  "platform": "Kickstarter",
+  "listing": {
+    "title": "WUBEN G6 | Ultra Slim Multi-Use Keychain Light",
+    "creator": "WUBEN",
+    "blurb": "500 lm Main Light | 100 lm Side Light | Low-Force Switch | Detachable Blade | Adjustable Clip | Hidden USB Port",
+    "category": "Gadgets",
+    "parent_category": "Technology",
+    "location": "Hong Kong, Hong Kong",
+    "staff_pick": true,
+    "image": "img/P06.jpg"
+  },
+  "funding": {
+    "currency": "USD",
+    "goal": 4462,
+    "pledged": 114294,
+    "backers": 1762,
+    "percent_funded": 2561,
+    "days_left": 27,
+    "funding_model": "all_or_nothing"
+  },
+  "pitch": {
+    "summary": "The WUBEN G6 is an ultra-slim keychain flashlight that combines several everyday tools in one small metal device. It is aimed at people who carry a small light every day and want fewer separate gadgets. It offers a 500-lumen main light, a 100-lumen side light, a low-force switch, a detachable blade, an adjustable clip, and a hidden USB charging port. The project is run by WUBEN, based in Hong Kong.",
+    "story": [
+      {
+        "heading": "Small in Size. Ready for More.",
+        "text": "Many lights are designed for a single purpose. The WUBEN G6 is different. Its compact, slim design opens up more ways to use it, fitting naturally into everyday life and outdoor trips alike. It is light enough to forget on your keys and capable enough to handle a power cut, a campsite or a quick repair. Wherever life takes you, there is a place for the G6."
+      },
+      {
+        "heading": "Powerful Illumination",
+        "text": "The G6 offers adjustable brightness from 1 to 500 lumens and a beam distance of up to 66 metres. Use the lowest setting to read a label in the dark without dazzling anyone, or turn it up for evening walks, home repairs, outdoor adventures and unexpected outages. Few lights this thin offer this much output."
+      },
+      {
+        "heading": "Side Light for Tasks and Signals",
+        "text": "Beyond its main beam, the G6 has practical light at the front. Two 1-watt white LEDs produce 100 lumens for close-up work such as checking gear or fixing something in a tight space. A small red and blue indicator adds even more use: its 2-lumen red light works as a signal, and the indicator also shows the battery status at a glance."
+      },
+      {
+        "heading": "Slim. Slimmer. G6.",
+        "text": "A slim, easy-to-carry body has been at the heart of the G6 from the start. At its narrowest point the light is nearly as thin as a USB connector. It balances everyday usefulness with effortless portability, so it slips into a pocket or onto a key ring without bulk."
+      },
+      {
+        "heading": "Clip It On. Grab It Fast.",
+        "text": "Our earlier light's concealed, three-way rotating clip became one of its most popular features. For the G6 we made it thicker and sturdier with a wider opening, so it attaches more easily to gear and holds more securely. Clip it on, adjust the angle and keep the light exactly where you need it."
+      },
+      {
+        "heading": "Detachable Mini Knife",
+        "text": "On the side opposite the clip sits a compact folding blade for opening parcels, cutting cord or quick campsite jobs. The knife detaches completely, so you can carry the G6 with it as an all-in-one tool, or remove it when you travel or prefer to carry the light alone. We are also exploring more accessory mounts."
+      },
+      {
+        "heading": "Light Touch, Responsive Switch",
+        "text": "The switch responds to a light press with clear tactile feedback, making it simple and intuitive. It keeps working when wet, and even underwater."
+      },
+      {
+        "heading": "Built-In Protection",
+        "text": "The 400 mAh battery is protected against overcharging, over-discharge, overcurrent and short circuits, with electrical insulation as an extra layer. You can keep using the G6 while it charges through its hidden USB port. The side indicator shows the power status so you know when to recharge."
+      },
+      {
+        "heading": "Everyday Uses",
+        "text": "Keep the G6 on your keys for finding things under the car seat, checking a fuse box, walking the dog after dark or reading a menu in a dim restaurant. Take it camping for setting up a tent and cutting cord, or keep one in a bag as a backup during power cuts. Its small size means it is always there when needed."
+      },
+      {
+        "heading": "Keychain Ready",
+        "text": "The spring clip has been tested through more than 100,000 press cycles and supports a 5-kilogram load, giving a secure hold on clothing, backpacks and key rings day after day."
+      },
+      {
+        "heading": "Standard vs Premium",
+        "text": "The two versions are identical except for material. The Standard G6 is CNC-machined from 7075 aerospace-grade aluminium. The Premium G6 is made from stonewashed titanium alloy, which is lighter for its strength and wears in with use. Colour is chosen after the campaign, and rewards are expected to ship in January 2027."
+      }
+    ],
+    "story_word_count": 597
+  },
+  "rewards": [
+    {
+      "title": "WUBEN G6 Standard x1 - Early bird",
+      "price_usd": 30,
+      "includes": "One aluminium G6. Colour and shipping handled in the post-campaign survey.",
+      "estimated_delivery": "2027-01"
+    },
+    {
+      "title": "WUBEN G6 Standard x1",
+      "price_usd": 34,
+      "includes": "One aluminium G6.",
+      "estimated_delivery": "2027-01"
+    },
+    {
+      "title": "WUBEN G6 Standard x2",
+      "price_usd": 66,
+      "includes": "Two aluminium G6 lights.",
+      "estimated_delivery": "2027-01"
+    },
+    {
+      "title": "WUBEN G6 Premium x1 - Early bird",
+      "price_usd": 91,
+      "includes": "One titanium G6.",
+      "estimated_delivery": "2027-01"
+    },
+    {
+      "title": "WUBEN G6 Premium x1",
+      "price_usd": 101,
+      "includes": "One titanium G6.",
+      "estimated_delivery": "2027-01"
+    }
+  ],
+  "risks_and_challenges": "Like any hardware project, the G6 carries some risks. Product development could run into design, quality or testing problems, and manufacturing could face delays, rising costs or supply-chain disruptions that affect delivery. Unexpected expenses could put pressure on cash flow. Shipping, customs and after-sales service can also be difficult to manage across many countries, and competitors may copy the design. To reduce these risks, we test the product carefully, keep a realistic budget, comply with safety and legal requirements, and draw on WUBEN's experience making lights. We will communicate openly with backers so any delay is explained quickly and clearly."
+}

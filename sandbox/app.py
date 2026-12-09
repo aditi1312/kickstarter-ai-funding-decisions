@@ -1,3 +1,10 @@
+"""Mock e-commerce storefront (VLM/screenshot shopping path).
+
+Reserved for a future website-based (VLM/screenshot) shopping/decision
+experiment; not used by the crowdfunding headless+allocation pipeline in
+`experiments/runners/crowdfunding_runtime/`.
+"""
+
 import json
 from math import ceil
 import os
